@@ -1,0 +1,29 @@
+# 开发环境：目前只需要数据库，应用进程在本机用 uv 运行。
+#
+#   docker compose -f deploy/compose.yaml up -d
+#
+# 现阶段用标准的 PostgreSQL 即可。后续若要做向量检索，再换成带 pgvector 扩展的镜像。
+
+name: buzzhive
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: buzzhive
+      POSTGRES_PASSWORD: buzzhive
+      POSTGRES_DB: buzzhive
+      TZ: UTC
+    ports:
+      - "127.0.0.1:${BUZZHIVE_DB_PORT:-5432}:5432"
+    volumes:
+      - buzzhive-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U buzzhive -d buzzhive"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  buzzhive-db:

@@ -1,0 +1,25 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.import_linter_cache/
+.coverage
+htmlcov/
+.hypothesis/
+
+# 环境与密钥
+.env
+.env.*
+!.env.example
+
+# 前端（后续阶段）
+node_modules/
+dist/
+
+# 系统与编辑器
+.DS_Store
+.idea/
+.vscode/
+
