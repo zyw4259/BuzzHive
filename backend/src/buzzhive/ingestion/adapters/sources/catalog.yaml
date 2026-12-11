@@ -1,0 +1,324 @@
+# BuzzHive 数据源目录
+#
+# 这里是「系统里有哪些数据源、哪些 Feed」的唯一事实来源，进程启动时同步到数据库。
+#
+#   kind       ranking = 榜单型（有位次）  stream = 流型（按时间）
+#   item_type  hot_topic | article | flash | repo | post | video
+#   adapter    适配器名。json 与 rss 是通用适配器，只需要写配置；其余是专用适配器
+#   interval   基准抓取周期（s / m / h）。内容长期不变会自动放慢，最长到 4 倍
+#   min_entries 解析出的条数少于它就判为「解析漂移」，说明对方可能改版了
+#   heat_label 热度数值的含义（热度、星标、播放…），界面上用；没有热度数值的 Feed 不填
+#
+# 新增一个结构规整的 JSON 或 RSS 数据源，只需要在这里加一段，不用写代码。
+
+sources:
+  # ------------------------------------------------------------------ 技术
+  - slug: github
+    name: GitHub
+    category: tech
+    homepage: https://github.com/trending
+    feeds:
+      - slug: github-trending-daily
+        name: GitHub Trending 日榜
+        heat_label: 今日星标
+        kind: ranking
+        item_type: repo
+        adapter: github_trending
+        interval: 60m
+        min_entries: 5
+        config: { since: daily }
+      - slug: github-trending-weekly
+        name: GitHub Trending 周榜
+        heat_label: 本周星标
+        kind: ranking
+        item_type: repo
+        adapter: github_trending
+        interval: 6h
+        min_entries: 5
+        config: { since: weekly }
+
+  - slug: hackernews
+    name: Hacker News
+    category: tech
+    homepage: https://news.ycombinator.com
+    feeds:
+      - slug: hackernews-top
+        name: Hacker News 首页
+        heat_label: 分
+        kind: ranking
+        item_type: post
+        adapter: hackernews
+        interval: 15m
+        min_entries: 10
+        config: { limit: 30 }
+
+  - slug: linuxdo
+    name: Linux.do
+    category: tech
+    homepage: https://linux.do
+    feeds:
+      - slug: linuxdo-top-daily
+        name: Linux.do 每日热帖
+        kind: ranking
+        item_type: post
+        adapter: rss
+        interval: 30m
+        min_entries: 5
+        config: { url: "https://linux.do/top.rss?period=daily" }
+
+  - slug: v2ex
+    name: V2EX
+    category: tech
+    homepage: https://www.v2ex.com
+    feeds:
+      - slug: v2ex-hot
+        name: V2EX 最热主题
+        heat_label: 回复
+        kind: ranking
+        item_type: post
+        adapter: json
+        interval: 30m
+        min_entries: 3
+        config:
+          url: https://www.v2ex.com/api/topics/hot.json
+          items: ""
+          fields:
+            external_id: id
+            title: title
+            url: url
+            excerpt: content
+            author: member.username
+            heat: { path: replies, format: number }
+            published_at: { path: created, format: epoch_s }
+          extra:
+            replies: replies
+            node: node.title
+
+  - slug: csdn
+    name: CSDN
+    category: tech
+    homepage: https://blog.csdn.net/rank/list
+    feeds:
+      - slug: csdn-hot
+        name: CSDN 全站热榜
+        heat_label: 热度
+        kind: ranking
+        item_type: article
+        adapter: json
+        interval: 30m
+        min_entries: 10
+        config:
+          url: https://blog.csdn.net/phoenix/web/blog/hot-rank
+          params: { page: 0, pageSize: 25 }
+          items: data
+          fields:
+            external_id: productId
+            title: articleTitle
+            url: articleDetailUrl
+            author: nickName
+            heat: { path: hotRankScore, format: number }
+          extra:
+            views: { path: viewCount, format: number }
+            comments: { path: commentCount, format: number }
+            favorites: { path: favorCount, format: number }
+
+  - slug: juejin
+    name: 稀土掘金
+    category: tech
+    homepage: https://juejin.cn/hot/articles
+    feeds:
+      - slug: juejin-hot
+        name: 掘金文章热榜
+        heat_label: 热度
+        kind: ranking
+        item_type: article
+        adapter: json
+        interval: 30m
+        min_entries: 10
+        config:
+          url: https://api.juejin.cn/content_api/v1/content/article_rank
+          params: { category_id: 1, type: hot }
+          items: data
+          fields:
+            external_id: content.content_id
+            title: content.title
+            url: { template: "https://juejin.cn/post/{content.content_id}" }
+            author: author.name
+            heat: content_counter.hot_rank
+          extra:
+            views: content_counter.view
+            likes: content_counter.like
+            comments: content_counter.comment_count
+
+  # ------------------------------------------------------------------ 金融
+  - slug: bloomberg
+    name: Bloomberg
+    category: finance
+    homepage: https://www.bloomberg.com/markets
+    feeds:
+      - slug: bloomberg-markets
+        name: Bloomberg Markets
+        kind: stream
+        item_type: article
+        adapter: rss
+        interval: 15m
+        min_entries: 5
+        config: { url: "https://feeds.bloomberg.com/markets/news.rss" }
+
+  - slug: sina-finance
+    name: 新浪财经
+    category: finance
+    homepage: https://finance.sina.com.cn/7x24/
+    feeds:
+      - slug: sina-finance-live
+        name: 新浪财经 7×24
+        kind: stream
+        item_type: flash
+        adapter: sina_finance_live
+        interval: 5m
+        min_entries: 5
+        config: { zhibo_id: 152, page_size: 30 }
+
+  - slug: wallstreetcn
+    name: 华尔街见闻
+    category: finance
+    homepage: https://wallstreetcn.com/live/global
+    feeds:
+      - slug: wallstreetcn-live
+        name: 华尔街见闻 7×24 快讯
+        kind: stream
+        item_type: flash
+        adapter: wallstreetcn_live
+        interval: 5m
+        min_entries: 5
+        config: { channel: global-channel, limit: 30 }
+
+  - slug: eastmoney
+    name: 东方财富
+    category: finance
+    homepage: https://kuaixun.eastmoney.com/7_24.html
+    feeds:
+      - slug: eastmoney-live
+        name: 东方财富 7×24 快讯
+        kind: stream
+        item_type: flash
+        adapter: json
+        interval: 5m
+        min_entries: 5
+        config:
+          url: https://np-weblist.eastmoney.com/comm/web/getFastNewsList
+          params:
+            client: web
+            biz: web_724
+            fastColumn: 102
+            sortEnd: ""
+            pageSize: 30
+            req_trace: buzzhive
+          items: data.fastNewsList
+          fields:
+            external_id: code
+            title: title
+            url: { template: "https://finance.eastmoney.com/a/{code}.html" }
+            excerpt: summary
+            published_at:
+              path: showTime
+              format: datetime
+              pattern: "%Y-%m-%d %H:%M:%S"
+              tz: Asia/Shanghai
+
+  # ------------------------------------------------------------------ 综合
+  - slug: weibo
+    name: 微博
+    category: general
+    homepage: https://s.weibo.com/top/summary
+    feeds:
+      - slug: weibo-hot
+        name: 微博热搜
+        heat_label: 热度
+        kind: ranking
+        item_type: hot_topic
+        adapter: weibo_hot
+        interval: 10m
+        min_entries: 20
+
+  - slug: zhihu
+    name: 知乎
+    category: general
+    homepage: https://www.zhihu.com/hot
+    feeds:
+      - slug: zhihu-hot
+        name: 知乎热榜
+        heat_label: 热度
+        kind: ranking
+        item_type: hot_topic
+        adapter: zhihu_hot
+        interval: 10m
+        min_entries: 10
+
+  - slug: baidu
+    name: 百度
+    category: general
+    homepage: https://top.baidu.com/board?tab=realtime
+    feeds:
+      - slug: baidu-hot
+        name: 百度热搜
+        kind: ranking
+        item_type: hot_topic
+        adapter: baidu_hot
+        interval: 10m
+        min_entries: 20
+
+  - slug: toutiao
+    name: 今日头条
+    category: general
+    homepage: https://www.toutiao.com
+    feeds:
+      - slug: toutiao-hot
+        name: 头条热榜
+        heat_label: 热度
+        kind: ranking
+        item_type: hot_topic
+        adapter: json
+        interval: 10m
+        min_entries: 20
+        config:
+          url: https://www.toutiao.com/hot-event/hot-board/
+          params: { origin: toutiao_pc }
+          items: data
+          fields:
+            external_id: ClusterIdStr
+            title: Title
+            url: Url
+            heat: { path: HotValue, format: number }
+          extra:
+            label: Label
+
+  - slug: bilibili
+    name: 哔哩哔哩
+    category: general
+    homepage: https://www.bilibili.com/v/popular/all
+    feeds:
+      - slug: bilibili-popular
+        name: B 站综合热门
+        heat_label: 播放
+        kind: ranking
+        item_type: video
+        adapter: json
+        interval: 30m
+        min_entries: 10
+        config:
+          url: https://api.bilibili.com/x/web-interface/popular
+          params: { ps: 30 }
+          items: data.list
+          fields:
+            external_id: bvid
+            title: title
+            url: { template: "https://www.bilibili.com/video/{bvid}" }
+            excerpt: desc
+            author: owner.name
+            heat: stat.view
+            published_at: { path: pubdate, format: epoch_s }
+          extra:
+            likes: stat.like
+            category: tname
+            reason: rcmd_reason.content
