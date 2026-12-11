@@ -1,0 +1,76 @@
+.clock {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 6px 22px;
+}
+
+/* 细而窄的大号数字：同一款字体收窄到 70% 宽度 */
+.time {
+  margin-left: -0.04em;
+  font-size: var(--text-display);
+  font-stretch: 70%;
+  font-weight: 300;
+  letter-spacing: -0.01em;
+  line-height: 0.8;
+}
+
+.when {
+  display: grid;
+  gap: 4px;
+  padding-bottom: 0.2em;
+}
+
+.state {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: var(--text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.date {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  color: var(--slate);
+  font-size: var(--text-lg);
+  line-height: 1.4;
+}
+
+.ago {
+  color: var(--amber);
+  font-weight: 500;
+}
+
+/* 实时状态的标记：一个蜜色圆点，外面有一圈缓慢扩散的涟漪 */
+.pulse {
+  position: relative;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--honey);
+}
+
+.pulse::after {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: var(--honey);
+  animation: ripple 2.6s var(--ease-out) infinite;
+  content: "";
+}
+
+@keyframes ripple {
+  from {
+    opacity: 0.7;
+    transform: scale(1);
+  }
+
+  70%,
+  to {
+    opacity: 0;
+    transform: scale(3.4);
+  }
+}

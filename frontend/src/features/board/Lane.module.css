@@ -1,0 +1,182 @@
+.lane {
+  min-width: 0;
+}
+
+/* ------------------------------------------------------------ 列头 */
+
+.header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 26px;
+  margin-bottom: 8px;
+}
+
+.name {
+  min-width: 0;
+  font-size: var(--text-lg);
+  font-weight: 650;
+  line-height: 1.5;
+}
+
+.name a {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  border-radius: var(--radius-xs);
+}
+
+.chevron {
+  color: var(--faint);
+  transition:
+    transform var(--dur) var(--ease-out),
+    color var(--dur-fast) ease;
+}
+
+.name a:hover .chevron {
+  color: var(--ink);
+  transform: translateX(3px);
+}
+
+.fresh {
+  flex: none;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.blocked {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  font-weight: 550;
+}
+
+.blocked:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.empty {
+  padding-block: 8px;
+  color: var(--faint);
+}
+
+/* ------------------------------------------------------------ 行 */
+
+.list {
+  position: relative; /* 行的位置相对它来量，位移动画要用 */
+  display: grid;
+  gap: 2px;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 20px 10px minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 7px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  /* 行内所有格子用同一个行高，第一行文字自然对齐，不依赖基线对齐 */
+  line-height: 21px;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.row > :not(.heat) {
+  position: relative; /* 文字盖在热度条上面 */
+}
+
+.row:hover {
+  background: var(--wash);
+}
+
+/*
+ * 热度条：铺在整行下面，长度是这一条的热度占榜首的比例。
+ * 一眼能看出热度是集中在头部，还是大家差不多。
+ */
+.heat {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: calc(var(--ratio) * 100%);
+  min-width: 0;
+  border-radius: var(--radius-sm);
+  background: var(--honey-soft);
+  transition:
+    width var(--dur-slow) var(--ease-out),
+    background-color var(--dur-fast) ease;
+}
+
+/* 第一次出现时从零长出来 */
+@starting-style {
+  .heat {
+    width: 0;
+  }
+}
+
+.row:hover .heat {
+  background: color-mix(in srgb, var(--honey) 38%, white);
+}
+
+.rank {
+  color: var(--slate);
+  font-stretch: 86%;
+  font-weight: 600;
+  text-align: right;
+}
+
+.rank[data-top="true"] {
+  color: var(--ink);
+  font-weight: 750;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+}
+
+/* 点开过的条目颜色变浅，回来时知道哪些看过了 */
+.row:visited .title {
+  color: var(--slate);
+}
+
+.value {
+  padding-left: 6px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-stretch: 90%;
+  font-weight: 550;
+}
+
+/* ------------------------------------------------------------ 快讯行 */
+
+.row[data-kind="flash"] {
+  grid-template-columns: 38px minmax(0, 1fr);
+  column-gap: 9px;
+}
+
+.clock {
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-stretch: 90%;
+  font-weight: 550;
+}
+
+.row[data-important="true"] .title {
+  font-weight: 500;
+}
+
+/* ------------------------------------------------------------ 占位 */
+
+.ghostRow {
+  display: flex;
+  align-items: center;
+  height: 35px;
+}

@@ -1,0 +1,38 @@
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+/* 「回到现在」出现时从右侧滑入，提示它是因为刚才的拖动才出现的 */
+.live {
+  animation: arrive 320ms var(--ease-out);
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+    transform: translateX(8px);
+  }
+}
+
+.sticky {
+  position: sticky;
+  z-index: 20;
+  top: 0;
+  padding-top: 10px;
+  background: rgb(255 255 255 / 88%);
+  transition: box-shadow var(--dur) ease;
+  backdrop-filter: saturate(1.8) blur(16px);
+}
+
+.sticky[data-stuck="true"] {
+  box-shadow: 0 12px 24px -20px rgb(27 37 64 / 40%);
+}
+
+.placeholder {
+  height: 86px;
+  padding-top: 12px;
+}

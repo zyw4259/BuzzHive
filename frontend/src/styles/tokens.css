@@ -1,0 +1,70 @@
+/*
+ * 设计令牌。只有浅色一套。
+ *
+ * 颜色的分工：
+ *   墨蓝（ink）  文字与需要被看见的控件
+ *   蜜色（honey）只表示「热」：热度条、新上榜、被选中的时刻
+ *   朱红（danger）只表示「出了问题」
+ * 除此之外页面上没有别的颜色，所以蜜色和朱红一出现就有含义。
+ */
+
+:root {
+  color-scheme: light;
+
+  /* 底色与分隔 */
+  --paper: #ffffff;
+  --wash: #f4f5f9; /* 悬停、输入框、分段控件的底 */
+  --wash-strong: #eaecf3; /* 按下 */
+  --mist: #e4e7ee; /* 细线 */
+  --haze: #c6ccd9; /* 时间线上的柱子、占位图形 */
+
+  /* 文字 */
+  --ink: #1b2540;
+  --slate: #5f6880;
+  --faint: #8d94a6; /* 只用于刻度、占位这类不承载必要信息的文字 */
+
+  /* 语义色 */
+  --honey: #f6b73c;
+  --honey-soft: #fdefcf; /* 蜜色在白底上约四分之一浓度 */
+  --amber: #a85f00; /* 蜜色系里能当文字用的深色 */
+  --danger: #c2392b;
+  --danger-soft: #fbecea;
+
+  /* 字体：西文与数字用 Archivo（可变字宽），中文用系统字体 */
+  --font-sans:
+    "Archivo", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Hiragino Sans GB",
+    "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans CJK SC", "Source Han Sans SC", system-ui,
+    sans-serif;
+
+  /* 字号阶梯 */
+  --text-xs: 0.75rem; /* 12 */
+  --text-sm: 0.8125rem; /* 13 */
+  --text-md: 0.875rem; /* 14 */
+  --text-lg: 1rem; /* 16 */
+  --text-xl: 1.3125rem; /* 21 */
+  --text-2xl: clamp(1.75rem, 1.3rem + 1.6vw, 2.25rem); /* 28–36 */
+  --text-display: clamp(3.5rem, 2.2rem + 5.6vw, 5.5rem); /* 56–88 */
+
+  /* 圆角按层级取值，不是一个值用到底 */
+  --radius-xs: 3px; /* 热度条、键帽 */
+  --radius-sm: 6px; /* 列表行、小按钮 */
+  --radius-md: 10px; /* 输入框、分段控件 */
+  --radius-lg: 18px; /* 浮层 */
+
+  /* 阴影只给浮在页面之上的东西，用墨蓝调色 */
+  --shadow-float:
+    0 0 0 1px rgb(27 37 64 / 6%), 0 2px 6px rgb(27 37 64 / 6%),
+    0 16px 40px -8px rgb(27 37 64 / 18%), 0 32px 80px -24px rgb(27 37 64 / 22%);
+  --shadow-raised: 0 0 0 1px rgb(27 37 64 / 5%), 0 1px 2px rgb(27 37 64 / 10%);
+
+  /* 动效 */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-fast: 120ms;
+  --dur: 240ms;
+  --dur-slow: 480ms;
+
+  /* 版心 */
+  --page-max: 1360px;
+  --page-pad: clamp(20px, 4.2vw, 64px);
+}

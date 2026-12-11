@@ -1,0 +1,223 @@
+.dialog {
+  width: min(660px, calc(100vw - 24px));
+  max-width: none;
+  max-height: none;
+  margin: 11vh auto 0;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+  color: var(--ink);
+  opacity: 1;
+  overflow: hidden;
+  transform: none;
+  transition:
+    opacity 200ms ease,
+    transform 260ms var(--ease-out),
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+.dialog:not([open]) {
+  opacity: 0;
+  transform: translateY(-8px) scale(0.98);
+}
+
+@starting-style {
+  .dialog[open] {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+}
+
+.dialog::backdrop {
+  background: rgb(27 37 64 / 26%);
+  transition:
+    background-color 200ms ease,
+    overlay 200ms allow-discrete,
+    display 200ms allow-discrete;
+}
+
+@starting-style {
+  .dialog[open]::backdrop {
+    background: rgb(27 37 64 / 0%);
+  }
+}
+
+.palette {
+  display: flex;
+  flex-direction: column;
+  max-height: min(600px, 76vh);
+}
+
+/* ------------------------------------------------------------ 输入 */
+
+.field {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+  height: 60px;
+  padding-inline: 20px 14px;
+  border-bottom: 1px solid var(--mist);
+  color: var(--slate);
+}
+
+.input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font-size: var(--text-lg);
+}
+
+.input::placeholder {
+  color: var(--faint);
+}
+
+.input:focus-visible {
+  outline: none;
+}
+
+.close {
+  display: flex;
+  padding: 6px;
+  border-radius: var(--radius-sm);
+}
+
+.spinner {
+  width: 14px;
+  height: 14px;
+  border: 1.5px solid var(--slate);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ------------------------------------------------------------ 结果 */
+
+.results {
+  flex: 1;
+  min-height: 120px;
+  padding: 8px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 8px;
+}
+
+.group + .group {
+  margin-top: 6px;
+}
+
+.heading {
+  padding: 8px 12px 4px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.option[data-kind="feed"] {
+  grid-template-columns: minmax(0, 1fr) auto auto;
+}
+
+.option[aria-selected="true"] {
+  background: var(--wash);
+}
+
+.primary {
+  overflow: hidden;
+  font-weight: 500;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.primary mark {
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--honey) 48%, white);
+  color: inherit;
+}
+
+.aside {
+  color: var(--slate);
+  font-size: var(--text-sm);
+}
+
+.secondary {
+  display: flex;
+  gap: 14px;
+  grid-column: 1;
+  overflow: hidden;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  white-space: nowrap;
+}
+
+.go {
+  grid-column: -2 / -1;
+  grid-row: 1 / span 2;
+  color: var(--slate);
+  opacity: 0;
+}
+
+.option[data-kind="feed"] .go {
+  grid-row: 1;
+}
+
+.option[aria-selected="true"] .go {
+  opacity: 1;
+}
+
+.nothing {
+  padding: 28px 12px;
+  color: var(--slate);
+  line-height: 1.7;
+}
+
+/* ------------------------------------------------------------ 提示 */
+
+.footer {
+  display: flex;
+  gap: 20px;
+  flex: none;
+  padding: 10px 20px;
+  border-top: 1px solid var(--mist);
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.footer span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+@media (width <= 640px) {
+  .dialog {
+    margin-top: 12px;
+  }
+
+  .footer {
+    display: none;
+  }
+}

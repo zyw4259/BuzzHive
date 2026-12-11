@@ -1,0 +1,102 @@
+.bar {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  height: 68px;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  border-radius: var(--radius-sm);
+}
+
+/* 字标用同一款字体的宽体，和页面上收窄的数字形成对比 */
+.wordmark {
+  font-size: 17px;
+  font-stretch: 112%;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+
+.nav {
+  display: flex;
+  gap: 2px;
+}
+
+.link {
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  color: var(--slate);
+  font-size: var(--text-md);
+  font-weight: 500;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.link:hover {
+  color: var(--ink);
+}
+
+.link[aria-current="page"] {
+  background: var(--wash);
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* 搜索入口做成输入框的样子，点它或按快捷键都会打开搜索面板 */
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 232px;
+  height: 36px;
+  margin-left: auto;
+  padding: 0 8px 0 11px;
+  border-radius: var(--radius-md);
+  background: var(--wash);
+  color: var(--slate);
+  font-size: var(--text-sm);
+  text-align: left;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.search:hover {
+  background: var(--wash-strong);
+  color: var(--ink);
+}
+
+.hint {
+  flex: 1;
+}
+
+.keys {
+  display: flex;
+  gap: 3px;
+}
+
+@media (width <= 640px) {
+  .bar {
+    gap: 12px;
+    height: 60px;
+  }
+
+  .wordmark {
+    display: none;
+  }
+
+  .search {
+    width: 36px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .hint,
+  .keys {
+    display: none;
+  }
+}

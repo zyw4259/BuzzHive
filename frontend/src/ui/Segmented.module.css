@@ -1,0 +1,68 @@
+.segmented {
+  --pad: 3px;
+
+  position: relative;
+  display: inline-grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+  flex: none;
+  padding: var(--pad);
+  border-radius: var(--radius-md);
+  background: var(--wash);
+}
+
+/* 滑块：宽度是一段的宽度，位置按选中的序号平移 */
+.thumb {
+  position: absolute;
+  top: var(--pad);
+  bottom: var(--pad);
+  left: var(--pad);
+  width: calc((100% - var(--pad) * 2) / var(--count));
+  border-radius: calc(var(--radius-md) - var(--pad));
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+  transform: translateX(calc(var(--index) * 100%));
+  transition: transform 320ms var(--ease-out);
+}
+
+.option {
+  position: relative;
+  display: grid;
+  cursor: pointer;
+}
+
+.text {
+  display: grid;
+  place-items: center;
+  border-radius: calc(var(--radius-md) - var(--pad));
+  color: var(--slate);
+  font-weight: 500;
+  white-space: nowrap;
+  transition: color var(--dur-fast) ease;
+}
+
+.md .text {
+  height: 30px;
+  padding-inline: 16px;
+  font-size: var(--text-sm);
+}
+
+.sm .text {
+  height: 26px;
+  padding-inline: 12px;
+  font-size: var(--text-xs);
+}
+
+.option:hover .text {
+  color: var(--ink);
+}
+
+.option input:checked + .text {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.option input:focus-visible + .text {
+  outline: 2px solid var(--ink);
+  outline-offset: 1px;
+}

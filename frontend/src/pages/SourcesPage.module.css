@@ -1,0 +1,260 @@
+.page {
+  padding-top: clamp(28px, 5vw, 56px);
+}
+
+.title {
+  font-size: var(--text-2xl);
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+}
+
+.summary {
+  max-width: 46em;
+  margin-top: 10px;
+  color: var(--slate);
+  font-size: var(--text-lg);
+  line-height: 1.7;
+}
+
+.loading {
+  display: grid;
+  gap: 22px;
+  margin-top: 40px;
+}
+
+/* ------------------------------------------------------------ 表格 */
+
+.scroller {
+  position: relative; /* 让表格里绝对定位的元素也跟着被裁剪，不会把整个页面撑宽 */
+  margin: 36px -12px 0;
+  overflow-x: auto;
+}
+
+.table {
+  width: 100%;
+  min-width: 860px;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: var(--text-md);
+}
+
+.table th,
+.table td {
+  padding: 11px 12px;
+  text-align: left;
+  vertical-align: middle;
+  white-space: nowrap;
+}
+
+.table thead th {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--mist);
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+.table td {
+  color: var(--slate);
+}
+
+/* 领域小标题 */
+.groupRow th {
+  padding-top: 30px;
+  padding-bottom: 6px;
+  font-size: var(--text-lg);
+  font-weight: 650;
+}
+
+.row {
+  transition: background-color var(--dur-fast) ease;
+}
+
+.row:hover {
+  background: var(--wash);
+}
+
+.row > :first-child {
+  border-radius: var(--radius-md) 0 0 var(--radius-md);
+}
+
+.row > :last-child {
+  border-radius: 0 var(--radius-md) var(--radius-md) 0;
+}
+
+.name {
+  font-weight: 500;
+}
+
+.name a:hover {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 4px;
+}
+
+.error {
+  display: block;
+  max-width: 30em;
+  overflow: hidden;
+  color: var(--danger);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+
+.none {
+  color: var(--faint);
+}
+
+/* 状况：正常时不着色。只有需要注意的状况才有颜色 */
+.condition {
+  display: inline-block;
+  font-weight: 500;
+}
+
+.condition[data-condition="flaky"],
+.condition[data-condition="probing"] {
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--honey-soft);
+  color: var(--amber);
+  font-weight: 600;
+}
+
+.condition[data-condition="tripped"] {
+  padding: 1px 8px;
+  border-radius: var(--radius-xs);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-weight: 600;
+}
+
+.condition[data-condition="off"] {
+  color: var(--faint);
+}
+
+.action {
+  width: 1%;
+  text-align: right;
+}
+
+/* 平时收着，指到这一行或用键盘走到按钮上时才显出来，减少整页的干扰 */
+.action button {
+  opacity: 0;
+}
+
+.row:hover .action button,
+.action button:focus-visible,
+.action button[aria-busy="true"] {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .action button {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------ 抓取记录条 */
+
+.strip {
+  display: inline-grid;
+  grid-auto-columns: 5px;
+  grid-auto-flow: column;
+  gap: 2px;
+  height: 18px;
+  vertical-align: middle;
+}
+
+.strip i {
+  border-radius: 1.5px;
+  background: var(--haze);
+}
+
+.strip i[data-outcome="none"] {
+  background: var(--wash);
+}
+
+.strip i[data-outcome="changed"] {
+  background: var(--ink);
+}
+
+.strip i[data-outcome="failed"],
+.strip i[data-outcome="drift"] {
+  background: var(--danger);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin-top: 28px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+}
+
+.legend [data-outcome] {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.legend [data-outcome]::before {
+  width: 5px;
+  height: 14px;
+  border-radius: 1.5px;
+  background: var(--haze);
+  content: "";
+}
+
+.legend [data-outcome="changed"]::before {
+  background: var(--ink);
+}
+
+.legend [data-outcome="failed"]::before {
+  background: var(--danger);
+}
+
+.note {
+  color: var(--faint);
+}
+
+.explain {
+  max-width: 46em;
+  margin-top: 8px;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  line-height: 1.7;
+}
+
+/* 窄屏只留最要紧的几列：是哪个榜单、状况如何、下次什么时候抓、手动抓取 */
+@media (width <= 720px) {
+  .table {
+    min-width: 0;
+  }
+
+  .table th:nth-child(3):not([colspan]),
+  .table td:nth-child(3),
+  .table th:nth-child(5),
+  .table td:nth-child(5),
+  .table th:nth-child(6),
+  .table td:nth-child(6) {
+    display: none;
+  }
+
+  .table th,
+  .table td {
+    padding-inline: 8px;
+  }
+
+  /* 榜单名可以换行，但只在空格处断开，不把「日榜」这样的词拆成两行 */
+  .table .name {
+    white-space: normal;
+    word-break: keep-all;
+  }
+
+  .action button {
+    opacity: 1;
+  }
+}

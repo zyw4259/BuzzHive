@@ -1,0 +1,14 @@
+.skeleton {
+  display: block;
+  width: var(--w);
+  height: var(--h);
+  border-radius: var(--radius-xs);
+  background: var(--wash-strong);
+  animation: breathe 1.5s ease-in-out infinite;
+}
+
+@keyframes breathe {
+  50% {
+    opacity: 0.45;
+  }
+}

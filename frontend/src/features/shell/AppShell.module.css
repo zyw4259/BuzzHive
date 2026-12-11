@@ -1,0 +1,22 @@
+.main {
+  padding-bottom: 120px;
+}
+
+/* 键盘用户的捷径：第一次按 Tab 时出现，可以跳过顶栏直接到正文 */
+.skip {
+  position: absolute;
+  z-index: 100;
+  top: 12px;
+  left: 12px;
+  padding: 8px 14px;
+  border-radius: var(--radius-md);
+  background: var(--ink);
+  color: #fff;
+  font-size: var(--text-sm);
+  font-weight: 550;
+  transform: translateY(-200%);
+}
+
+.skip:focus-visible {
+  transform: none;
+}
