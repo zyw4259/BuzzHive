@@ -24,7 +24,8 @@ def test_sources_lists_the_catalog(capsys: pytest.CaptureFixture[str]) -> None:
     out = capsys.readouterr().out
     assert "weibo-hot" in out
     assert "github-trending-daily" in out
-    assert "共 15 个数据源，16 个 Feed" in out
+    assert "linuxdo-develop" in out
+    assert "共 15 个数据源，28 个 Feed" in out
 
 
 def test_preview_prints_a_ranked_table(capsys: pytest.CaptureFixture[str]) -> None:

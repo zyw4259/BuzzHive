@@ -13,12 +13,15 @@ import pytest
 
 from buzzhive.entrypoints.api import create_app
 from buzzhive.entrypoints.worker import Worker
+from buzzhive.ingestion.adapters.catalog import YamlCatalog
 from buzzhive.ingestion.adapters.http.cassette import CassetteStore
 from buzzhive.ingestion.domain.errors import SourceUnavailable
 from buzzhive.ingestion.domain.feed import FetchOutcome
 from tests.conftest import CASSETTES, T0, TestApp
 
 pytestmark = pytest.mark.integration
+FEEDS = [feed for source in YamlCatalog.builtin().sources() for feed in source.feeds]
+FEED_COUNT = len(FEEDS)
 
 
 # ---------------------------------------------------------------- 目录同步
@@ -26,18 +29,18 @@ pytestmark = pytest.mark.integration
 
 async def test_sync_catalog_is_idempotent(app: TestApp) -> None:
     feeds = await app.scalar("SELECT count(*) FROM feeds")
-    assert feeds == 16  # 夹具里已经同步过一次
+    assert feeds == FEED_COUNT  # 夹具里已经同步过一次
 
     result = await app.container.sync_catalog.execute()
 
-    assert (result.feeds_created, result.feeds_updated, result.feeds_retired) == (0, 16, 0)
-    assert await app.scalar("SELECT count(*) FROM feeds") == 16
+    assert (result.feeds_created, result.feeds_updated, result.feeds_retired) == (0, FEED_COUNT, 0)
+    assert await app.scalar("SELECT count(*) FROM feeds") == FEED_COUNT
     assert await app.scalar("SELECT count(*) FROM sources") == 15
 
 
 async def test_sync_catalog_staggers_first_runs_and_keeps_operator_switch(app: TestApp) -> None:
     distinct = await app.scalar("SELECT count(DISTINCT next_run_at) FROM feeds")
-    assert distinct == 16  # 首次抓取时间彼此错开，不会同时打出所有请求
+    assert distinct == FEED_COUNT  # 首次抓取时间彼此错开，不会同时打出所有请求
 
     await app.execute("UPDATE feeds SET enabled = false WHERE slug = 'weibo-hot'")
     await app.container.sync_catalog.execute()
@@ -48,20 +51,23 @@ async def test_sync_catalog_staggers_first_runs_and_keeps_operator_switch(app: T
 
 
 async def test_all_feeds_flow_from_fetch_to_board(app: TestApp) -> None:
-    """用录像把 16 个 Feed 全部抓一遍：抓取 → 发件箱 → 入库 → 可查询。"""
+    """用录像把全部 Feed 抓一遍：抓取 → 发件箱 → 入库 → 可查询。"""
     statuses = await app.container.feed_status.list_status()
+    counts: dict[str, int] = {}
     for status in statuses:
         report = await app.fetch(status.slug, deliver=False)
         assert report.outcome is FetchOutcome.CHANGED, f"{status.slug}: {report.error}"
+        counts[status.slug] = report.entry_count
 
-    assert await app.scalar("SELECT count(*) FROM outbox_events WHERE dispatched_at IS NULL") == 16
+    pending = await app.scalar("SELECT count(*) FROM outbox_events WHERE dispatched_at IS NULL")
+    assert pending == FEED_COUNT
     await app.container.relay.drain()
     assert await app.scalar("SELECT count(*) FROM outbox_events WHERE dispatched_at IS NULL") == 0
 
     for status in statuses:
         view = await app.container.boards.board(status.slug, limit=100)
         assert view is not None
-        assert len(view.entries) >= 3, status.slug
+        assert len(view.entries) == counts[status.slug], status.slug
         if status.kind == "ranking":
             assert view.captured_at == T0
             assert [e.rank for e in view.entries] == list(range(1, len(view.entries) + 1))
@@ -196,7 +202,7 @@ async def test_failing_source_opens_breaker_and_is_isolated(app: TestApp) -> Non
     # 熔断期间调度器不会再领取它，其他 Feed 不受影响
     claimed = await app.container.claim_due_feeds.execute(limit=50)
     assert "v2ex-hot" not in {c.slug for c in claimed}
-    assert len(claimed) == 15
+    assert len(claimed) == FEED_COUNT - 1
     assert (await app.fetch("csdn-hot")).outcome is FetchOutcome.CHANGED
 
     # 冷却结束后放行一次探测；数据源恢复，熔断器闭合
@@ -215,21 +221,21 @@ async def test_concurrent_schedulers_never_claim_the_same_feed(app: TestApp) -> 
     app.clock.advance(timedelta(minutes=1))  # 所有 Feed 都已到期
 
     batches = await asyncio.gather(
-        *(app.container.claim_due_feeds.execute(limit=6) for _ in range(4))
+        *(app.container.claim_due_feeds.execute(limit=8) for _ in range(4))
     )
 
     claimed = [c.slug for batch in batches for c in batch]
-    assert len(claimed) == len(set(claimed)) == 16
+    assert len(claimed) == len(set(claimed)) == FEED_COUNT
 
 
 async def test_claimed_feed_is_released_after_lease_if_worker_dies(app: TestApp) -> None:
     app.clock.advance(timedelta(minutes=1))
-    assert len(await app.container.claim_due_feeds.execute(limit=50)) == 16
+    assert len(await app.container.claim_due_feeds.execute(limit=50)) == FEED_COUNT
     assert await app.container.claim_due_feeds.execute(limit=50) == []  # 租期内不会重复领取
 
     # 工作进程领取后崩溃、没有回写结果：租期（5 分钟）过后可以被重新领取
     app.clock.advance(timedelta(minutes=6))
-    assert len(await app.container.claim_due_feeds.execute(limit=50)) == 16
+    assert len(await app.container.claim_due_feeds.execute(limit=50)) == FEED_COUNT
 
 
 async def test_disabled_feed_is_not_scheduled(app: TestApp) -> None:
@@ -305,14 +311,54 @@ async def test_board_reports_rank_changes_and_neighbouring_snapshots(app: TestAp
     assert [(e.title, e.previous_rank) for e in latest.entries] == [("甲", 2), ("丁", 1), ("丙", 3)]
 
 
-async def test_wall_shows_every_feed_in_catalog_order(app: TestApp) -> None:
+async def test_linuxdo_section_snapshots_include_empty_days_and_stay_off_main_board(
+    app: TestApp,
+) -> None:
+    slug = "linuxdo-develop"
+    step = timedelta(hours=1)
+    assert (await app.fetch(slug)).entry_count == 10
+    app.clock.advance(step)
+    app.gateway.bodies[slug] = '<rss version="2.0"><channel><title>日榜</title></channel></rss>'
+    assert (await app.fetch(slug)).outcome is FetchOutcome.CHANGED
+    app.clock.advance(step)
+    assert (await app.fetch(slug)).outcome is FetchOutcome.UNCHANGED
+    app.clock.advance(step)
+    del app.gateway.bodies[slug]
+    assert (await app.fetch(slug)).entry_count == 10
+
+    boards = app.container.boards
+    first = await boards.board(slug, at=T0)
+    empty = await boards.board(slug, at=T0 + 2 * step)
+    latest = await boards.board(slug)
+    assert first is not None
+    assert first.next_captured_at == T0 + step
+    assert empty is not None
+    assert empty.entries == []
+    assert empty.captured_at == T0 + step
+    assert (empty.previous_captured_at, empty.next_captured_at) == (T0, T0 + 3 * step)
+    assert latest is not None
+    assert latest.previous_captured_at == T0 + step
+    assert latest.entries[0].previous_rank is None
+    changes = await boards.timeline(since=T0, bucket=step, feed_slug=slug)
+    assert changes is not None
+    assert [b.at for b in changes] == [T0, T0 + step, T0 + 3 * step]
+    assert await boards.timeline(since=T0, bucket=step) == []
+    stories = await app.container.list_stories.execute()
+    assert stories is not None
+    assert stories.total == 0
+    assert [f.slug for f in stories.feeds if f.source_slug == "linuxdo"] == ["linuxdo-top-daily"]
+
+
+async def test_wall_shows_platform_boards_in_catalog_order(app: TestApp) -> None:
     app.gateway.set_v2ex_board("甲", "乙", "丙")
     await app.fetch("v2ex-hot")
     await app.fetch("sina-finance-live")
 
     wall = await app.container.boards.wall(limit=2)
 
-    assert len(wall) == 16
+    assert [view.feed.slug for view in wall] == [
+        f.slug for f in FEEDS if not f.config.get("section")
+    ]
     assert wall[0].feed.slug == "github-trending-daily"  # 与目录文件里的顺序一致
     by_slug = {view.feed.slug: view for view in wall}
 
@@ -425,8 +471,12 @@ async def test_http_api(app: TestApp) -> None:
         assert (await client.get("/healthz")).json() == {"status": "ok"}
 
         feeds = (await client.get("/api/v1/feeds")).json()
-        assert len(feeds) == 16
+        assert len(feeds) == FEED_COUNT
+        assert {f["slug"]: f["section"] for f in feeds if f["section"]} == {
+            f.slug: f.config["section"] for f in FEEDS if "section" in f.config
+        }
         assert {feed["category"] for feed in feeds} == {"tech", "finance", "general"}
+        assert feeds[0]["slug"] == "github-trending-daily"  # 与目录文件里的顺序一致
 
         run = await client.post("/api/v1/admin/feeds/v2ex-hot/run")
         assert run.status_code == 200
@@ -493,6 +543,47 @@ async def test_http_api_wall_timeline_and_search(app: TestApp) -> None:
         assert (await client.get("/api/v1/search")).status_code == 422
 
 
+async def test_http_api_stories_merges_one_story_across_platforms(app: TestApp) -> None:
+    await app.fetch("hackernews-top")
+    top = await app.container.boards.board("hackernews-top", limit=1)
+    assert top is not None
+    assert top.entries
+    title = top.entries[0].title
+    app.gateway.set_v2ex_board("甲", title, "丙")  # V2EX 第 2 说的就是 Hacker News 第 1 的那件事
+    await app.fetch("v2ex-hot")
+
+    transport = httpx.ASGITransport(app=create_app(app.container))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        body = (await client.get("/api/v1/stories")).json()
+        assert body["at"] == "2026-12-11T08:00:00Z"
+        assert body["category"] is None
+        first = body["stories"][0]
+        assert first["sources"] == 2
+        assert [(m["feed_slug"], m["rank"]) for m in first["members"]] == [
+            ("hackernews-top", 1),
+            ("v2ex-hot", 2),
+        ]
+        assert first["heat"] == round(100 * (1 / 11 + 1 / 12) / (3 / 11))
+        assert all(story["sources"] == 1 for story in body["stories"][1:])
+        # 每条在榜的条目恰好属于一个事件
+        member_ids = [m["item_id"] for story in body["stories"] for m in story["members"]]
+        assert len(member_ids) == len(set(member_ids))
+        assert len(body["stories"]) == body["total"] == body["counts"]["tech"]
+        assert body["counts"]["finance"] == body["counts"]["general"] == 0
+        assert {feed["slug"] for feed in body["feeds"]} >= {"hackernews-top", "v2ex-hot"}
+
+        finance = (await client.get("/api/v1/stories", params={"category": "finance"})).json()
+        assert finance["stories"] == []
+        assert {feed["category"] for feed in finance["feeds"]} == {"finance"}
+        bad = await client.get("/api/v1/stories", params={"category": "sports"})
+        assert bad.status_code == 422
+
+        earlier = await client.get("/api/v1/stories", params={"at": "2026-12-11T07:00:00+00:00"})
+        assert earlier.json()["stories"] == []
+        naive = await client.get("/api/v1/stories", params={"at": "2026-12-11T07:00"})
+        assert naive.status_code == 422
+
+
 async def test_api_also_serves_the_built_web_app(app: TestApp, tmp_path: Path) -> None:
     site = tmp_path / "dist"
     (site / "assets").mkdir(parents=True)
@@ -523,7 +614,7 @@ async def test_api_also_serves_the_built_web_app(app: TestApp, tmp_path: Path) -
 
         # 接口照常工作；不存在的接口仍然是 404，而不是返回网页
         assert (await client.get("/healthz")).json() == {"status": "ok"}
-        assert len((await client.get("/api/v1/feeds")).json()) == 16
+        assert len((await client.get("/api/v1/feeds")).json()) == FEED_COUNT
         assert (await client.get("/api/v1/nope")).status_code == 404
 
 
@@ -540,13 +631,14 @@ async def test_worker_schedules_all_due_feeds_and_stops_cleanly(app: TestApp) ->
     async def stop_when_done() -> None:
         async with asyncio.timeout(30):
             # 这里观察的是数据库里的结果，没有可等待的事件，只能轮询
-            while await app.scalar("SELECT count(DISTINCT feed_id) FROM feed_entries") != 16:  # noqa: ASYNC110
+            # 空榜也应投递成功，但不产生 feed_entries。
+            while await app.scalar("SELECT count(*) FROM processed_events") != FEED_COUNT:  # noqa: ASYNC110
                 await asyncio.sleep(0.05)
         worker.stop()
 
     await asyncio.gather(worker.run(), stop_when_done())
 
     # 每个 Feed 恰好抓了一次：领取后 next_run_at 已推后，不会在同一轮里被重复调度
-    assert await app.scalar("SELECT count(*) FROM fetch_runs") == 16
+    assert await app.scalar("SELECT count(*) FROM fetch_runs") == FEED_COUNT
     assert await app.scalar("SELECT count(*) FROM fetch_runs WHERE outcome <> 'changed'") == 0
     assert await app.scalar("SELECT count(*) FROM outbox_events WHERE dispatched_at IS NULL") == 0

@@ -65,6 +65,60 @@ sources:
         interval: 30m
         min_entries: 5
         config: { url: "https://linux.do/top.rss?period=daily" }
+      # 公开一级板块的独立日榜（含子板块）。section 标记只在平台内查看的分榜。
+      - &linuxdo_section
+        slug: linuxdo-develop
+        name: Linux.do 开发调优
+        kind: ranking
+        item_type: post
+        adapter: rss
+        interval: 30m
+        min_entries: 0  # 小板块可能整天没有公开热帖
+        config: { section: 开发调优, url: "https://linux.do/top.rss?period=daily&category=4&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-domestic
+        name: Linux.do 国产替代
+        config: { section: 国产替代, url: "https://linux.do/top.rss?period=daily&category=98&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-resource
+        name: Linux.do 资源荟萃
+        config: { section: 资源荟萃, url: "https://linux.do/top.rss?period=daily&category=14&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-wiki
+        name: Linux.do 文档共建
+        config: { section: 文档共建, url: "https://linux.do/top.rss?period=daily&category=42&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-job
+        name: Linux.do 非我莫属
+        config: { section: 非我莫属, url: "https://linux.do/top.rss?period=daily&category=27&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-reading
+        name: Linux.do 读书成诗
+        config: { section: 读书成诗, url: "https://linux.do/top.rss?period=daily&category=32&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-news
+        name: Linux.do 前沿快讯
+        config: { section: 前沿快讯, url: "https://linux.do/top.rss?period=daily&category=34&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-feeds
+        name: Linux.do 网络记忆
+        config: { section: 网络记忆, url: "https://linux.do/top.rss?period=daily&category=92&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-welfare
+        name: Linux.do 福利羊毛
+        config: { section: 福利羊毛, url: "https://linux.do/top.rss?period=daily&category=36&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-gossip
+        name: Linux.do 搞七捻三
+        config: { section: 搞七捻三, url: "https://linux.do/top.rss?period=daily&category=11&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-square
+        name: Linux.do 虫洞广场
+        config: { section: 虫洞广场, url: "https://linux.do/top.rss?period=daily&category=110&per_page=10", limit: 10 }
+      - <<: *linuxdo_section
+        slug: linuxdo-feedback
+        name: Linux.do 运营反馈
+        config: { section: 运营反馈, url: "https://linux.do/top.rss?period=daily&category=2&per_page=10", limit: 10 }
 
   - slug: v2ex
     name: V2EX

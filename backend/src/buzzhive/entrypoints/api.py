@@ -4,6 +4,8 @@
 OpenAPI 文档由 FastAPI 自动生成，启动后见 /docs。
 """
 
+import asyncio
+import contextlib
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
@@ -11,12 +13,16 @@ from pathlib import Path
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request
+from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
+from buzzhive.content.application.list_stories import Story, StoryList
 from buzzhive.content.application.ports import BoardView
+from buzzhive.entrypoints.api_editions import router as editions_router
 from buzzhive.entrypoints.bootstrap import Container, build_container
+from buzzhive.entrypoints.deps import ContainerDep
+from buzzhive.entrypoints.edition_loop import EditionLoop
 from buzzhive.platform.logging import configure_logging
 from buzzhive.platform.settings import get_settings
 
@@ -29,6 +35,7 @@ class FeedOut(BaseModel):
     source_slug: str
     source_name: str
     category: str
+    section: str | None
     kind: str
     enabled: bool
     interval_sec: int
@@ -78,6 +85,38 @@ class BoardOut(BaseModel):
 class WallOut(BaseModel):
     at: datetime  # 这面墙对应的时刻：回看时是请求的时刻，否则是服务器当前时间
     boards: list[BoardOut]
+
+
+class StoryMemberOut(BaseModel):
+    feed_slug: str  # 详细信息见 StoriesOut.feeds
+    item_id: UUID
+    rank: int | None
+    previous_rank: int | None
+    title: str
+    url: str
+    heat: float | None  # 平台自己的热度数值
+    published_at: datetime | None
+    first_seen_at: datetime
+    extra: dict[str, Any]
+    score: float  # 这一条的位次分
+
+
+class StoryOut(BaseModel):
+    id: UUID  # 成员里最早入库的条目的 ID；同一件事在相邻时刻通常不变
+    heat: int  # 跨平台热度，0 到 100
+    score: float  # 位次信号 R
+    sources: int  # 出现在几个不同的数据源
+    first_seen_at: datetime
+    members: list[StoryMemberOut]  # 按位次分从高到低
+
+
+class StoriesOut(BaseModel):
+    at: datetime
+    category: str | None
+    total: int  # 全部领域合计的事件数
+    counts: dict[str, int]  # 各领域的事件数
+    feeds: list[FeedRefOut]  # 参与合并的 Feed
+    stories: list[StoryOut]  # 按热度从高到低
 
 
 class TimelineBucketOut(BaseModel):
@@ -135,6 +174,43 @@ def _board_out(view: BoardView) -> BoardOut:
     )
 
 
+def _story_out(story: Story) -> StoryOut:
+    return StoryOut(
+        id=story.id,
+        heat=story.heat,
+        score=story.score,
+        sources=story.sources,
+        first_seen_at=story.first_seen_at,
+        members=[
+            StoryMemberOut(
+                feed_slug=member.feed.slug,
+                item_id=member.entry.item_id,
+                rank=member.entry.rank,
+                previous_rank=member.entry.previous_rank,
+                title=member.entry.title,
+                url=member.entry.url,
+                heat=member.entry.heat,
+                published_at=member.entry.published_at,
+                first_seen_at=member.entry.first_seen_at,
+                extra=member.entry.extra,
+                score=member.score,
+            )
+            for member in story.members
+        ],
+    )
+
+
+def _stories_out(result: StoryList, at: datetime) -> StoriesOut:
+    return StoriesOut(
+        at=at,
+        category=result.category,
+        total=result.total,
+        counts=result.counts,
+        feeds=[FeedRefOut.model_validate(feed, from_attributes=True) for feed in result.feeds],
+        stories=[_story_out(story) for story in result.stories],
+    )
+
+
 # ---------------------------------------------------------------- 参数
 
 
@@ -149,13 +225,6 @@ def _moment(
 
 
 Moment = Annotated[datetime | None, Depends(_moment)]
-
-
-def get_container(request: Request) -> Container:
-    return request.app.state.container
-
-
-ContainerDep = Annotated[Container, Depends(get_container)]
 
 
 # ---------------------------------------------------------------- 应用
@@ -177,14 +246,25 @@ def create_app(container: Container | None = None, *, web_dir: Path | None = Non
         configure_logging(settings.log_level)
         owned = build_container(settings)
         app.state.container = owned
+        # 刊期执行器：演示时常常只开接口进程，所以这里也运行一个（设计文档 6.5 节）
+        runner: asyncio.Task[None] | None = None
+        if settings.edition_runner:
+            app.state.edition_loop = EditionLoop(owned)
+            runner = asyncio.create_task(app.state.edition_loop.run(), name="edition-loop")
         try:
             yield
         finally:
+            if runner is not None:
+                app.state.edition_loop.stop()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await runner
             await owned.aclose()
 
-    app = FastAPI(title="BuzzHive", version="0.2.0", lifespan=lifespan)
+    app = FastAPI(title="BuzzHive", version="0.3.0", lifespan=lifespan)
+    app.state.edition_loop = None
     if container is not None:
         app.state.container = container
+    app.include_router(editions_router)
 
     @app.get("/healthz", tags=["运维"])
     async def healthz() -> dict[str, str]:
@@ -192,12 +272,29 @@ def create_app(container: Container | None = None, *, web_dir: Path | None = Non
 
     # ------------------------------------------------------------ 热榜
 
-    @app.get("/api/v1/wall", tags=["热榜"], summary="全部榜单的前几条；带 at 参数即时光机")
+    @app.get("/api/v1/wall", tags=["热榜"], summary="各平台全站榜的前几条；带 at 参数即时光机")
     async def get_wall(
         c: ContainerDep, at: Moment, limit: Annotated[int, Query(ge=1, le=30)] = 10
     ) -> WallOut:
         views = await c.boards.wall(at=at, limit=limit)
         return WallOut(at=at or c.clock.now(), boards=[_board_out(view) for view in views])
+
+    @app.get(
+        "/api/v1/stories",
+        tags=["热榜"],
+        summary="各平台合成的一条主榜：同一件事只出现一次，按跨平台热度排序；带 at 参数即时光机",
+    )
+    async def list_stories(
+        c: ContainerDep,
+        at: Moment,
+        category: Annotated[
+            str | None, Query(description="只看这个领域：general、tech 或 finance；不给即全部")
+        ] = None,
+    ) -> StoriesOut:
+        result = await c.list_stories.execute(at=at, category=category)
+        if result is None:
+            raise HTTPException(status_code=422, detail=f"没有这个领域：{category}")
+        return _stories_out(result, at or c.clock.now())
 
     @app.get("/api/v1/feeds/{slug}/board", tags=["热榜"], summary="单个榜单；带 at 参数即时光机")
     async def get_board(

@@ -13,6 +13,7 @@ from buzzhive.ingestion.adapters.sources import _parsing as parsing
 from buzzhive.ingestion.adapters.sources.finance_flash import headline
 from buzzhive.ingestion.adapters.sources.json_api import JsonApiAdapter
 from buzzhive.ingestion.adapters.sources.registry import builtin_registry
+from buzzhive.ingestion.adapters.sources.rss import RssAdapter
 from buzzhive.ingestion.application.ports import HttpResponse
 from buzzhive.ingestion.domain.entry import RawEntry
 from buzzhive.ingestion.domain.errors import ParseDrift, SourceRejected, SourceUnavailable
@@ -84,6 +85,20 @@ class StubHttp:
     ) -> HttpResponse:
         self.calls.append((url, params, headers))
         return HttpResponse(url=url, status=200, content_type="application/json", text=self.body)
+
+
+async def test_rss_distinguishes_empty_feed_from_error_page_and_honours_limit() -> None:
+    config = {"url": "https://example.com/top.rss", "limit": 1}
+    rss = '<rss version="2.0"><channel><title>日榜</title>{}</channel></rss>'
+    adapter = RssAdapter()
+    assert await adapter.fetch(config, StubHttp(rss.format(""))) == []
+    with pytest.raises(ParseDrift):
+        await adapter.fetch(config, StubHttp("<html><body>请稍候</body></html>"))
+    items = "".join(
+        f"<item><title>{i}</title><link>https://example.com/{i}</link></item>" for i in range(2)
+    )
+    entries = await adapter.fetch(config, StubHttp(rss.format(items)))
+    assert [entry.title for entry in entries] == ["0"]
 
 
 JSON_CONFIG = {
@@ -281,4 +296,15 @@ async def test_http_client_throttles_per_host() -> None:
         await client.get("https://a.test/")
     await client.get("https://b.test/")  # 另一个主机有自己的令牌桶，不受影响
     assert sleeps == [0.5, 1.0]
+    await client.aclose()
+
+
+async def test_host_interval_prevents_bursts_only_for_that_host() -> None:
+    client, sleeps = make_client(
+        httpx.MockTransport(lambda request: httpx.Response(200)), host_intervals={"linux.do": 5.0}
+    )
+    for _ in range(3):
+        await client.get("https://linux.do/top.rss")
+        await client.get("https://a.test/")
+    assert sleeps == [5.0, 10.0]
     await client.aclose()

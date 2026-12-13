@@ -18,6 +18,8 @@ from buzzhive.content.application.ports import (
     SearchHit,
     TimelineBucket,
     UpsertedItem,
+    WindowEntry,
+    WindowScan,
 )
 from buzzhive.content.domain.normalize import ItemDraft
 from buzzhive.platform.uow import SqlUnitOfWork
@@ -183,38 +185,41 @@ _FEED_SQL = text(
     f"SELECT {_FEED_COLUMNS} FROM feeds f JOIN sources s ON s.id = f.source_id WHERE f.slug = :slug"
 )
 
-# 主键是 UUIDv7，按主键排序就是目录里的先后顺序。
+# 总览与主榜不计入板块分榜：板块第一不代表全站第一。
 _FEEDS_SQL = text(
     f"SELECT {_FEED_COLUMNS} FROM feeds f JOIN sources s ON s.id = f.source_id "
-    "WHERE f.in_catalog ORDER BY f.id"
+    "WHERE f.in_catalog AND f.config->>'section' IS NULL ORDER BY f.id"
 )
 
 # 榜单型：取目标时刻之前最近的一份快照（cur），连上它的前一份（prev）得出位次变化，
-# 并带出后一份（nxt）的时刻，界面据此逐份翻看。
+# 并带出后一份（nxt）的时刻。合法空榜没有位次行，以变为空榜的那次抓取为快照，
+# 否则安静的板块会一直显示过期的热帖。失败和内容未变化的抓取都不产生快照。
 _RANKING_SQL = text(
     """
-    WITH cur AS (
-        SELECT max(captured_at) AS at FROM rank_snapshots
-        WHERE feed_id = :feed_id AND captured_at <= :at
-    ), prev AS (
-        SELECT max(sn.captured_at) AS at FROM rank_snapshots sn, cur
-        WHERE sn.feed_id = :feed_id AND sn.captured_at < cur.at
-    ), nxt AS (
-        SELECT min(sn.captured_at) AS at FROM rank_snapshots sn, cur
-        WHERE sn.feed_id = :feed_id AND sn.captured_at > cur.at
+    WITH snapshots AS NOT MATERIALIZED (
+        SELECT captured_at AS at FROM rank_snapshots WHERE feed_id = :feed_id
+        UNION ALL
+        SELECT finished_at AS at FROM fetch_runs
+        WHERE feed_id = :feed_id AND outcome = 'changed' AND entry_count = 0
+    ), cur AS (
+        SELECT at FROM snapshots WHERE at <= :at ORDER BY at DESC LIMIT 1
+    ), adjacent AS (
+        SELECT cur.at,
+               (SELECT at FROM snapshots WHERE at < cur.at ORDER BY at DESC LIMIT 1) AS prev,
+               (SELECT at FROM snapshots WHERE at > cur.at ORDER BY at LIMIT 1) AS nxt
+        FROM cur
     )
-    SELECT sn.captured_at, prev.at AS previous_captured_at, nxt.at AS next_captured_at,
+    SELECT a.at AS captured_at, a.prev AS previous_captured_at, a.nxt AS next_captured_at,
            sn.rank, p.rank AS previous_rank, sn.heat_value AS heat,
-           i.id AS item_id, i.title, i.url, i.excerpt, i.author, i.published_at, i.extra,
+           i.id AS item_id, i.title, i.url, i.canonical_url, i.excerpt, i.author,
+           i.published_at, i.extra,
            fe.first_seen_at, fe.best_rank
-    FROM cur
-    JOIN rank_snapshots sn ON sn.feed_id = :feed_id AND sn.captured_at = cur.at
-    JOIN items i ON i.id = sn.item_id
-    JOIN feed_entries fe ON fe.feed_id = sn.feed_id AND fe.item_id = sn.item_id
-    CROSS JOIN prev
-    CROSS JOIN nxt
+    FROM adjacent a
+    LEFT JOIN rank_snapshots sn ON sn.feed_id = :feed_id AND sn.captured_at = a.at
+    LEFT JOIN items i ON i.id = sn.item_id
+    LEFT JOIN feed_entries fe ON fe.feed_id = sn.feed_id AND fe.item_id = sn.item_id
     LEFT JOIN rank_snapshots p
-           ON p.feed_id = :feed_id AND p.captured_at = prev.at AND p.item_id = sn.item_id
+           ON p.feed_id = :feed_id AND p.captured_at = a.prev AND p.item_id = sn.item_id
     ORDER BY sn.rank
     LIMIT :limit
     """
@@ -226,7 +231,8 @@ _STREAM_SQL = text(
     SELECT NULL::timestamptz AS captured_at, NULL::timestamptz AS previous_captured_at,
            NULL::timestamptz AS next_captured_at,
            NULL::int AS rank, NULL::int AS previous_rank, i.heat,
-           i.id AS item_id, i.title, i.url, i.excerpt, i.author, i.published_at, i.extra,
+           i.id AS item_id, i.title, i.url, i.canonical_url, i.excerpt, i.author,
+           i.published_at, i.extra,
            fe.first_seen_at, fe.best_rank
     FROM feed_entries fe
     JOIN items i ON i.id = fe.item_id
@@ -241,14 +247,20 @@ _STREAM_SQL = text(
 # new_items 是这段时间里新上榜的条目数，比「变了几次」更能反映有多少新东西出现。
 _TIMELINE_SQL = text(
     """
-    WITH events AS (
-        SELECT feed_id, captured_at AS at FROM rank_snapshots
+    WITH selected AS (
+        SELECT id FROM feeds
+        WHERE id = CAST(:feed_id AS uuid)
+           OR (CAST(:feed_id AS uuid) IS NULL AND config->>'section' IS NULL)
+    ), events AS (
+        SELECT feed_id, captured_at AS at FROM rank_snapshots JOIN selected ON id = feed_id
         WHERE captured_at >= :since AND captured_at <= :until
-          AND (CAST(:feed_id AS uuid) IS NULL OR feed_id = CAST(:feed_id AS uuid))
         UNION
-        SELECT feed_id, first_seen_at AS at FROM feed_entries
+        SELECT feed_id, finished_at AS at FROM fetch_runs JOIN selected ON selected.id = feed_id
+        WHERE finished_at >= :since AND finished_at <= :until
+          AND outcome = 'changed' AND entry_count = 0
+        UNION
+        SELECT feed_id, first_seen_at AS at FROM feed_entries JOIN selected ON id = feed_id
         WHERE first_seen_at >= :since AND first_seen_at <= :until
-          AND (CAST(:feed_id AS uuid) IS NULL OR feed_id = CAST(:feed_id AS uuid))
     ), changed AS (
         SELECT floor(extract(epoch FROM at) / :bucket) AS slot,
                count(DISTINCT feed_id) AS feeds, count(*) AS changes
@@ -256,9 +268,8 @@ _TIMELINE_SQL = text(
         GROUP BY 1
     ), fresh AS (
         SELECT floor(extract(epoch FROM first_seen_at) / :bucket) AS slot, count(*) AS new_items
-        FROM feed_entries
+        FROM feed_entries JOIN selected ON id = feed_id
         WHERE first_seen_at >= :since AND first_seen_at <= :until
-          AND (CAST(:feed_id AS uuid) IS NULL OR feed_id = CAST(:feed_id AS uuid))
         GROUP BY 1
     )
     SELECT to_timestamp(changed.slot * :bucket) AS bucket,
@@ -383,6 +394,7 @@ class SqlBoardQuery:
                     previous_rank=row.previous_rank,
                     title=row.title,
                     url=row.url,
+                    canonical_url=row.canonical_url,
                     heat=row.heat,
                     excerpt=row.excerpt,
                     author=row.author,
@@ -392,6 +404,7 @@ class SqlBoardQuery:
                     extra=dict(row.extra or {}),
                 )
                 for row in rows
+                if row.item_id is not None
             ],
         )
 
@@ -409,3 +422,203 @@ def _to_feed_info(row: Row[Any]) -> FeedInfo:
         category=row.category,
         heat_label=row.heat_label,
     )
+
+
+# ---------------------------------------------------------------- 一段时间窗口内的条目
+#
+# 日报、周报的取材。范围用 category / source 两个可空的参数限定，都为空即全部。
+
+_SCOPE_CTE = """
+    scope AS (
+        SELECT f.id, f.kind
+        FROM feeds f JOIN sources s ON s.id = f.source_id
+        WHERE f.in_catalog AND f.config->>'section' IS NULL
+          AND (CAST(:category AS text) IS NULL OR s.category = :category)
+          AND (CAST(:source AS text) IS NULL OR s.slug = :source)
+    )
+"""
+
+_SCOPE_FEEDS_SQL = text(
+    f"SELECT {_FEED_COLUMNS} FROM feeds f JOIN sources s ON s.id = f.source_id "
+    "WHERE f.in_catalog AND f.config->>'section' IS NULL "
+    "AND (CAST(:category AS text) IS NULL OR s.category = :category) "
+    "AND (CAST(:source AS text) IS NULL OR s.slug = :source) ORDER BY f.id"
+)
+
+# 榜单型：一个条目在窗口里的表现，全部从快照里读，不看在榜记录的起止。
+# 在榜记录只有「最早」「最晚」两个时刻：上过榜、掉下去、过几天又上来的条目，
+# 中间那几天其实不在榜，光看起止会把它算进去。
+#
+#   - 快照只在榜单变了的时候才写，所以一份快照「管」到下一份快照为止（times.to_at）。
+#     窗口开始那一刻的榜单是开始之前最近的一份（opening），它从窗口的起点管起。
+#   - 位次取条目出现过的各份快照里最高的；在榜时长是这些快照所管时段的总和。
+#   - 窗口里最后一份快照管到窗口结束；采集中途停了的话，以条目最后一次被看到的时刻为限
+#     （在榜记录的 last_seen_at 每次抓取都更新，即使榜单没变）。
+#   - 窗口开始之后再也没被看到过的条目不算：没有证据说明它在这段时间里在榜。
+#
+# 流型没有「在榜」的概念，一条快讯只算进第一次见到它的那个窗口。
+_WINDOW_SQL = text(
+    f"""
+    WITH {_SCOPE_CTE}, opening AS (
+        SELECT sc.id AS feed_id,
+               (SELECT max(captured_at) FROM rank_snapshots
+                WHERE feed_id = sc.id AND captured_at < :start) AS at
+        FROM scope sc
+    ), stamps AS (
+        SELECT feed_id, at FROM opening WHERE at IS NOT NULL
+        UNION ALL
+        SELECT DISTINCT rs.feed_id, rs.captured_at
+        FROM scope sc
+        JOIN rank_snapshots rs
+          ON rs.feed_id = sc.id AND rs.captured_at >= :start AND rs.captured_at < :end
+    ), times AS (
+        SELECT feed_id, at,
+               greatest(at, :start) AS from_at,
+               coalesce(lead(at) OVER (PARTITION BY feed_id ORDER BY at), :end) AS to_at
+        FROM stamps
+    ), ranks AS (
+        SELECT rs.feed_id, rs.item_id,
+               min(rs.rank) AS best_rank,
+               max(rs.heat_value) AS peak_heat,
+               min(t.from_at) AS first_at,
+               max(t.to_at) AS last_at,
+               sum(extract(epoch FROM t.to_at - t.from_at)) AS present_seconds
+        FROM times t
+        JOIN rank_snapshots rs ON rs.feed_id = t.feed_id AND rs.captured_at = t.at
+        GROUP BY rs.feed_id, rs.item_id
+    )
+    SELECT fe.feed_id, i.id AS item_id, i.title, i.url, i.canonical_url, i.excerpt,
+           i.published_at, i.extra,
+           r.first_at AS seen_from,
+           least(r.last_at, fe.last_seen_at) AS seen_to,
+           r.present_seconds,
+           r.best_rank,
+           coalesce(r.peak_heat, i.heat) AS peak_heat
+    FROM ranks r
+    JOIN feed_entries fe ON fe.feed_id = r.feed_id AND fe.item_id = r.item_id
+    JOIN items i ON i.id = fe.item_id
+    WHERE fe.last_seen_at >= :start
+    UNION ALL
+    SELECT fe.feed_id, i.id AS item_id, i.title, i.url, i.canonical_url, i.excerpt,
+           i.published_at, i.extra,
+           fe.first_seen_at AS seen_from,
+           least(fe.last_seen_at, :end) AS seen_to,
+           NULL AS present_seconds,
+           NULL AS best_rank,
+           i.heat AS peak_heat
+    FROM feed_entries fe
+    JOIN scope sc ON sc.id = fe.feed_id AND sc.kind <> 'ranking'
+    JOIN items i ON i.id = fe.item_id
+    WHERE fe.first_seen_at >= :start AND fe.first_seen_at < :end
+    ORDER BY feed_id, item_id
+    """
+)
+
+_WINDOW_SNAPSHOTS_SQL = text(
+    f"""
+    WITH {_SCOPE_CTE}
+    SELECT count(*) FROM (
+        SELECT DISTINCT rs.feed_id, rs.captured_at
+        FROM scope sc
+        JOIN rank_snapshots rs
+          ON rs.feed_id = sc.id AND rs.captured_at >= :start AND rs.captured_at < :end
+    ) snapshots
+    """
+)
+
+# 报架上每一格的条目数，一次查出许多个窗口，所以只看在榜记录，不去翻快照：
+# 榜单型按「最早、最晚在榜」与窗口有没有交集来数，是个上限（离榜又回来的条目，中间的窗口也算了）；
+# 流型与取材的口径一致，只算第一次见到它的那个窗口。
+_COVERAGE_SQL = text(
+    f"""
+    WITH {_SCOPE_CTE}
+    SELECT w.idx, count(fe.item_id) AS entries
+    FROM unnest(CAST(:starts AS timestamptz[]), CAST(:ends AS timestamptz[]))
+         WITH ORDINALITY AS w(starts_at, ends_at, idx)
+    LEFT JOIN (feed_entries fe JOIN scope sc ON sc.id = fe.feed_id)
+           ON fe.first_seen_at < w.ends_at
+          AND CASE WHEN sc.kind = 'ranking' THEN fe.last_seen_at >= w.starts_at
+                   ELSE fe.first_seen_at >= w.starts_at END
+    GROUP BY w.idx
+    ORDER BY w.idx
+    """
+)
+
+
+class SqlWindowQuery:
+    def __init__(self, engine: AsyncEngine) -> None:
+        self._engine = engine
+
+    async def feeds(
+        self, *, category: str | None = None, source: str | None = None
+    ) -> list[FeedInfo]:
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(_SCOPE_FEEDS_SQL, {"category": category, "source": source})
+            return [_to_feed_info(row) for row in rows]
+
+    async def scan(
+        self,
+        *,
+        start: datetime,
+        end: datetime,
+        category: str | None = None,
+        source: str | None = None,
+    ) -> WindowScan:
+        params: dict[str, Any] = {
+            "start": start,
+            "end": end,
+            "category": category,
+            "source": source,
+        }
+        async with self._engine.connect() as conn:
+            feed_rows = (
+                await conn.execute(_SCOPE_FEEDS_SQL, {"category": category, "source": source})
+            ).all()
+            feeds = {row.id: _to_feed_info(row) for row in feed_rows}
+            snapshots = (await conn.execute(_WINDOW_SNAPSHOTS_SQL, params)).scalar_one()
+            rows = (await conn.execute(_WINDOW_SQL, params)).all()
+        return WindowScan(
+            feeds=list(feeds.values()),
+            snapshots=snapshots,
+            entries=[
+                WindowEntry(
+                    feed=feeds[row.feed_id],
+                    item_id=row.item_id,
+                    title=row.title,
+                    url=row.url,
+                    canonical_url=row.canonical_url,
+                    excerpt=row.excerpt,
+                    published_at=row.published_at,
+                    extra=dict(row.extra or {}),
+                    best_rank=row.best_rank,
+                    peak_heat=row.peak_heat,
+                    seen_from=row.seen_from,
+                    seen_to=row.seen_to,
+                    present_seconds=(
+                        None if row.present_seconds is None else float(row.present_seconds)
+                    ),
+                )
+                for row in rows
+            ],
+        )
+
+    async def coverage(
+        self,
+        windows: Sequence[tuple[datetime, datetime]],
+        *,
+        category: str | None = None,
+        source: str | None = None,
+    ) -> list[int]:
+        if not windows:
+            return []
+        async with self._engine.connect() as conn:
+            rows = await conn.execute(
+                _COVERAGE_SQL,
+                {
+                    "starts": [start for start, _ in windows],
+                    "ends": [end for _, end in windows],
+                    "category": category,
+                    "source": source,
+                },
+            )
+            return [row.entries for row in rows]

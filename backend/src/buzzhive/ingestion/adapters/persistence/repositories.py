@@ -245,6 +245,7 @@ class SqlFeedStatusQuery:
                 sources.c.slug.label("source_slug"),
                 sources.c.name.label("source_name"),
                 sources.c.category,
+                feeds.c.config["section"].astext.label("section"),
                 feeds.c.kind,
                 feeds.c.enabled,
                 feeds.c.current_interval_sec,
@@ -257,7 +258,8 @@ class SqlFeedStatusQuery:
             )
             .join(sources, sources.c.id == feeds.c.source_id)
             .where(feeds.c.in_catalog)
-            .order_by(sources.c.category, feeds.c.slug)
+            # 主键是 UUIDv7，按主键排序就是目录文件里的先后顺序，与热榜页上的顺序一致
+            .order_by(feeds.c.id)
         )
         async with self._engine.connect() as conn:
             rows = (await conn.execute(stmt)).all()
@@ -268,6 +270,7 @@ class SqlFeedStatusQuery:
                 source_slug=r.source_slug,
                 source_name=r.source_name,
                 category=r.category,
+                section=r.section,
                 kind=r.kind,
                 enabled=r.enabled,
                 interval_sec=r.current_interval_sec,

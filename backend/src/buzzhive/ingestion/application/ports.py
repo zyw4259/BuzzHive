@@ -157,6 +157,7 @@ class FeedStatus:
     source_slug: str
     source_name: str
     category: str
+    section: str | None  # 平台内部的板块，与跨平台的领域 category 分开
     kind: str
     enabled: bool
     interval_sec: int
@@ -178,6 +179,8 @@ class FetchRunView:
 
 
 class FeedStatusQuery(Protocol):
-    async def list_status(self) -> list[FeedStatus]: ...
+    async def list_status(self) -> list[FeedStatus]:
+        """目录里全部 Feed 的运行状况，按目录顺序。"""
+        ...
 
     async def recent_runs(self, feed_slug: str, limit: int) -> list[FetchRunView]: ...

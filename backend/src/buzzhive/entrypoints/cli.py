@@ -7,6 +7,9 @@ buzzhive sync                    把目录同步到数据库
 buzzhive fetch [feed ...]        抓取并入库；不给参数则抓取全部
 buzzhive status                  各 Feed 的运行状况
 buzzhive board <feed> [--at T]   查看榜单；--at 回看某一时刻
+buzzhive stories [--at T]        各平台合成的一条主榜：同一件事只出现一次
+buzzhive brief [--kind K] [--period P] [--scope S]
+                                 生成一篇解读（日报或周报）并打印出来
 buzzhive worker                  启动工作进程（定时抓取）
 buzzhive api                     启动 HTTP 接口（前端构建过的话，网页也在这里）
 buzzhive openapi                 打印接口定义（OpenAPI），前端据此生成类型
@@ -19,8 +22,14 @@ import sys
 import unicodedata
 from collections.abc import Sequence
 from datetime import UTC, datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from buzzhive.editorial.domain.draft import strip_citations
+from buzzhive.editorial.domain.edition import Edition, EditionStatus
+from buzzhive.editorial.domain.errors import RequestRefused
+from buzzhive.editorial.domain.period import EditionKind, Period
+from buzzhive.editorial.domain.report import file_name
 from buzzhive.entrypoints.bootstrap import Container, build_container
 from buzzhive.ingestion.adapters.http.cassette import CassetteStore, RecordingHttpGateway
 from buzzhive.ingestion.application.catalog_usecases import PreviewFeed
@@ -239,6 +248,125 @@ async def cmd_board(c: Container, args: argparse.Namespace) -> int:
     return 0
 
 
+async def cmd_stories(c: Container, args: argparse.Namespace) -> int:
+    at = _parse_moment(args.at) if args.at else None
+    result = await c.list_stories.execute(at=at, category=args.category)
+    if result is None:
+        print(f"没有这个领域：{args.category}", file=sys.stderr)
+        return 1
+    if not result.stories:
+        print("这个时刻还没有数据。先运行 buzzhive fetch。")
+        return 0
+    multi = sum(1 for story in result.stories if story.sources > 1)
+    print(f"{len(result.stories)} 件事，其中 {multi} 件同时出现在几个平台\n")
+    names = {feed.slug: feed.source_name for feed in result.feeds}
+    rows = [
+        [
+            str(index),
+            str(story.heat),
+            "，".join(dict.fromkeys(names.get(m.feed.slug, m.feed.slug) for m in story.members)),
+            story.members[0].entry.title,
+        ]
+        for index, story in enumerate(result.stories[: args.limit], start=1)
+    ]
+    _table(["名次", "热度", "平台", "标题"], [4, 4, 26, 70], rows)
+    return 0
+
+
+async def cmd_brief(c: Container, args: argparse.Namespace) -> int:
+    """生成一份解读报告，存成 PDF。与网页上点「生成」走的是同一批用例，只是在本进程里直接跑完。"""
+    kind = EditionKind(args.kind)
+    period_key = args.period or Period.containing(kind, c.clock.now(), c.editorial_tz).key
+    try:
+        requested = await c.request_edition.execute(
+            scope_key=args.scope, kind=kind, period_key=period_key
+        )
+    except RequestRefused as exc:
+        print(f"不能生成：{exc}", file=sys.stderr)
+        return 1
+    print(
+        f"{requested.scope_label} · {requested.period.label} · 第 {requested.revision} 版"
+        f"（{c.model.name or '没有配置模型，按规则生成简版'}）",
+        file=sys.stderr,
+    )
+
+    # 自己领取、自己执行。如果别的进程（worker 或接口）抢先领走了，就等它写完。
+    while True:
+        edition = await c.editions.get(requested.id)
+        if edition is None or not edition.active:
+            break
+        claimed = await c.claim_edition.execute()
+        if claimed is None:
+            await asyncio.sleep(1)
+        else:
+            await c.run_edition.execute(claimed)
+
+    if edition is None or edition.status is not EditionStatus.PUBLISHED or edition.draft is None:
+        print(f"没有生成出来：{edition.error if edition else '这一版不见了'}", file=sys.stderr)
+        return 1
+
+    draft = edition.draft
+    report = await c.editions.report(edition.id)
+    if report is None:
+        print("这一版没有排好的报告", file=sys.stderr)
+        return 1
+    name = file_name(report.scope_label, report.kind, report.period_key, report.revision)
+    target = Path(args.out) if args.out else Path(name)
+    if target.is_dir():
+        target = target / name
+    target.write_bytes(report.pdf)
+    pages = edition.report.pages if edition.report else 0
+    print(f"{target.resolve()}（{pages} 页，{len(report.pdf) / 1024:.0f} KB）")
+    if not args.text:
+        _footer(edition)
+        return 0
+
+    def plain(text: str) -> str:
+        return strip_citations(text) if args.plain else text
+
+    print(f"\n{draft.headline}\n{'=' * _width(draft.headline)}\n")
+    print(plain(draft.lead))
+    print("\n要点")
+    for line in draft.highlights:
+        print(f"  · {plain(line)}")
+    for section in draft.sections:
+        print(f"\n【{section.title}】{section.kicker}")
+        for paragraph in section.paragraphs:
+            print(f"  {plain(paragraph)}")
+    if draft.watch:
+        print("\n接下来留意")
+        for line in draft.watch:
+            print(f"  · {plain(line)}")
+    if not args.plain:
+        print("\n素材")
+        for material in edition.materials:
+            if material.ref in draft.refs:
+                lead = material.story.lead
+                print(f"  [{material.ref}] {lead.source_name}：{material.story.title}  {lead.url}")
+    if edition.notes:
+        print("\n校对提醒")
+        for note in edition.notes:
+            print(f"  · {note}")
+    _footer(edition)
+    return 0
+
+
+def _footer(edition: Edition) -> None:
+    stats, usage = edition.stats, edition.usage
+    if stats is None or usage is None:
+        return
+    print(
+        f"{stats.sources} 个平台 · {stats.stories} 件事 · 入选 {stats.selected} 件 · "
+        f"截至 {_time(edition.cutoff)}{'' if edition.final else '（未定稿）'}\n"
+        f"撰写：{edition.model or '规则模板'} · 调用 {usage.calls} 次 · "
+        f"输入 {usage.prompt_tokens} / 输出 {usage.completion_tokens} token · "
+        f"{usage.duration_ms / 1000:.1f} 秒",
+        file=sys.stderr,
+    )
+    for note in edition.notes:
+        print(f"  · {note}", file=sys.stderr)
+
+
 async def cmd_worker(c: Container, args: argparse.Namespace) -> int:
     from buzzhive.entrypoints.worker import run_worker
 
@@ -277,6 +405,23 @@ def _parser() -> argparse.ArgumentParser:
     board.add_argument("--at", help="回看某一时刻，如 2026-12-11T08:00（默认北京时间）")
     board.add_argument("--limit", type=int, default=30)
     board.set_defaults(run=cmd_board)
+
+    stories = sub.add_parser("stories", help="各平台合成的一条主榜")
+    stories.add_argument("--at", help="回看某一时刻，如 2026-12-11T08:00（默认北京时间）")
+    stories.add_argument("--category", choices=["general", "tech", "finance"])
+    stories.add_argument("--limit", type=int, default=30)
+    stories.set_defaults(run=cmd_stories)
+
+    brief = sub.add_parser("brief", help="生成一份解读报告（日报或周报），存成 PDF")
+    brief.add_argument("--kind", choices=["daily", "weekly"], default="daily")
+    brief.add_argument(
+        "--period", help="哪一期：日报如 2026-12-12，周报如 2026-W50；默认是当前这一期"
+    )
+    brief.add_argument("--scope", default="all", help="范围：all、category:tech、source:weibo")
+    brief.add_argument("--out", help="PDF 存到哪里（文件或目录）；默认存在当前目录")
+    brief.add_argument("--text", action="store_true", help="同时把正文打印出来")
+    brief.add_argument("--plain", action="store_true", help="打印正文时不显示素材编号")
+    brief.set_defaults(run=cmd_brief)
 
     sub.add_parser("worker", help="启动工作进程（定时抓取）").set_defaults(run=cmd_worker)
     sub.add_parser("api", help="启动 HTTP 接口").set_defaults(run=None)

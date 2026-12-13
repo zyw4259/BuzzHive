@@ -1,4 +1,4 @@
-"""通用 RSS / Atom 适配器。配置只需要一个 url。"""
+"""通用 RSS / Atom 适配器。必填 url，可用 limit 限制条数。"""
 
 import io
 from collections.abc import Mapping, Sequence
@@ -30,9 +30,10 @@ class RssAdapter:
         # 不能让外部返回的内容走到那条路径上。
         parsed: Any = feedparser.parse(io.BytesIO(response.text.encode("utf-8")))
         records: list[Any] = list(parsed.entries)
-        if not records and parsed.bozo:
-            raise ParseDrift(f"不是合法的 RSS/Atom：{parsed.bozo_exception!r}")
-        return parse_records(records, _build)
+        if not records and (parsed.bozo or not parsed.version):
+            raise ParseDrift(f"不是合法的 RSS/Atom：{parsed.get('bozo_exception', '未知格式')!r}")
+        entries = parse_records(records, _build)
+        return entries[: config.get("limit")]
 
 
 def _build(record: Any) -> RawEntry:

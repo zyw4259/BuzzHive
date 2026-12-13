@@ -29,6 +29,7 @@ class HttpxClient:
         max_attempts: int = 3,
         rate_per_second: float = 2.0,
         burst: int = 10,
+        host_intervals: Mapping[str, float] | None = None,
         transport: httpx.AsyncBaseTransport | None = None,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
         monotonic: Callable[[], float] = time.monotonic,
@@ -44,7 +45,11 @@ class HttpxClient:
         self._max_attempts = max_attempts
         self._rate = rate_per_second
         self._burst = float(burst)
-        self._buckets: dict[str, TokenBucket] = {}
+        # 多个榜单共用同一主机时，可以单独收紧限速，禁止突发请求。
+        self._buckets = {
+            host: TokenBucket(rate=min(self._rate, 1 / seconds), capacity=1)
+            for host, seconds in (host_intervals or {}).items()
+        }
         self._sleep = sleep
         self._monotonic = monotonic
         self._rng = rng or random.Random()

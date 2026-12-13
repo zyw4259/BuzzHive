@@ -9,7 +9,7 @@
 import json
 import os
 import zlib
-from collections.abc import AsyncGenerator, Generator, Mapping
+from collections.abc import AsyncGenerator, Awaitable, Callable, Generator, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -22,6 +22,9 @@ from alembic.config import Config
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from buzzhive.editorial.application.ports import ChatMessage, Completion
+from buzzhive.editorial.domain.edition import Report
+from buzzhive.editorial.domain.report import ReportDocument
 from buzzhive.entrypoints.bootstrap import Container, build_container
 from buzzhive.entrypoints.schema import metadata
 from buzzhive.ingestion.adapters.http.cassette import CassetteStore, ReplayHttpGateway
@@ -36,6 +39,11 @@ from buzzhive.shared.clock import FixedClock
 os.environ.setdefault("TESTCONTAINERS_RYUK_DISABLED", "true")
 
 BACKEND = Path(__file__).parent.parent
+# 测试不用本机 .env 里的模型配置：那里可能是真实模型的地址和密钥，测试绝不能调到它。
+# 环境变量优先于 .env 文件，置空之后配置里就是「没有配置模型」。
+os.environ["BUZZHIVE_LLM_API_KEY"] = ""
+os.environ["BUZZHIVE_LLM_EXTRA_HEADERS"] = "{}"
+
 CASSETTES = BACKEND / "tests" / "fixtures" / "cassettes"
 T0 = datetime(2026, 12, 11, 8, 0, tzinfo=UTC)
 POSTGRES_IMAGE = "postgres:16-alpine"
@@ -152,6 +160,94 @@ class ScriptedGateway:
         )
 
 
+# ---------------------------------------------------------------- 按脚本作答的模型
+
+# 脚本里的一步：一段文字（照常返回）、一个现成的 Completion（例如模拟被截断），
+# 或者一个异常（抛出）
+Scripted = str | Completion | BaseException
+
+
+class ScriptedModel:
+    """测试用的模型（设计文档 6.5 节「模型网关」）：按脚本依次返回预设的输出。
+
+    记下每一次调用收到的消息；返回之前用两三个逐渐变长的前缀调用 on_text，模拟流式输出。
+    脚本用完了还被调用，说明测试没有预料到这次调用，直接报错。
+    """
+
+    def __init__(self, *outputs: Scripted, name: str = "scripted-model") -> None:
+        self._name = name
+        self.outputs: list[Scripted] = list(outputs)
+        self.calls: list[list[ChatMessage]] = []
+        self.max_tokens: list[int] = []
+        # 下一次回答之前先执行的一段动作（只用一次）：模拟「模型还在写的时候，外面发生了别的事」
+        self.meanwhile: Callable[[], Awaitable[None]] | None = None
+
+    @property
+    def name(self) -> str:
+        return self._name
+
+    def script(self, *outputs: Scripted) -> None:
+        self.outputs.extend(outputs)
+
+    async def complete(
+        self,
+        messages: Sequence[ChatMessage],
+        *,
+        max_tokens: int,
+        on_text: Callable[[str], None] | None = None,
+    ) -> Completion:
+        self.calls.append(list(messages))
+        self.max_tokens.append(max_tokens)
+        if not self.outputs:
+            raise AssertionError("ScriptedModel 的脚本已经用完，这次调用没有预料到")
+        step = self.outputs.pop(0)
+        if self.meanwhile is not None:
+            meanwhile, self.meanwhile = self.meanwhile, None
+            await meanwhile()
+        if isinstance(step, BaseException):
+            raise step
+        completion = (
+            step
+            if isinstance(step, Completion)
+            else Completion(
+                text=step,
+                prompt_tokens=1200,
+                completion_tokens=300,
+                duration_ms=40,
+                truncated=False,
+            )
+        )
+        if on_text is not None:
+            full = completion.text
+            for cut in sorted({len(full) // 3, 2 * len(full) // 3, len(full)} - {0}):
+                on_text(full[:cut])
+        return completion
+
+
+class StubRenderer:
+    """排版器的替身：不真的排版，只记下交给它的文档。
+
+    流水线的测试关心的是「排版这一步在不在、结果有没有存下来」，版面本身由
+    tests/contract/test_report_renderer.py 用真的排版引擎去测。
+    """
+
+    def __init__(self) -> None:
+        self.documents: list[ReportDocument] = []
+        self.error: Exception | None = None  # 设了它，下一次排版就失败
+
+    def render(self, document: ReportDocument) -> Report:
+        self.documents.append(document)
+        if self.error is not None:
+            raise self.error
+        body = f"%PDF-stub {document.title} {document.period_key} v{document.revision}"
+        return Report(
+            pdf=body.encode(),
+            cover=b"\x89PNG stub",
+            pages=len(document.sections) + 1,
+            layout="stub",
+        )
+
+
 # ---------------------------------------------------------------- 组装好的应用
 
 
@@ -163,6 +259,8 @@ class TestApp:
     clock: FixedClock
     gateway: ScriptedGateway
     engine: AsyncEngine
+    model: ScriptedModel
+    renderer: StubRenderer
 
     async def fetch(self, slug: str, *, deliver: bool = True) -> FetchReport:
         """抓取一个 Feed；deliver=True 时顺带把事件投递完（即完成入库）。"""
@@ -191,14 +289,25 @@ async def app(engine: AsyncEngine) -> AsyncGenerator[TestApp]:
 
     clock = FixedClock(T0)
     gateway = ScriptedGateway()
+    model = ScriptedModel()  # 解读用的模型：测试往它的脚本里放答案
+    renderer = StubRenderer()
     container = build_container(
         Settings(http_mode="replay", cassette_dir=CASSETTES),
         engine=engine,
         clock=clock,
         gateway=gateway,
+        model=model,
+        renderer=renderer,
     )
     await container.sync_catalog.execute()
     try:
-        yield TestApp(container=container, clock=clock, gateway=gateway, engine=engine)
+        yield TestApp(
+            container=container,
+            clock=clock,
+            gateway=gateway,
+            engine=engine,
+            model=model,
+            renderer=renderer,
+        )
     finally:
         await container.http.aclose()  # 引擎是会话级共享的，这里不关闭

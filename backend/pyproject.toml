@@ -14,6 +14,7 @@ dependencies = [
     "pyyaml>=6.0.2",
     "selectolax>=0.3.27",
     "sqlalchemy[asyncio]>=2.0.36",
+    "typst>=0.15.2",
     "uvicorn>=0.34",
 ]
 
@@ -24,6 +25,7 @@ buzzhive = "buzzhive.entrypoints.cli:main"
 dev = [
     "hypothesis>=6.120",
     "import-linter>=2.1",
+    "pypdf>=7.3.1",
     "pyright>=1.1.390",
     "pytest>=8.3",
     "pytest-asyncio>=1.0",
@@ -55,6 +57,10 @@ ignore = [
 
 [tool.ruff.lint.flake8-tidy-imports]
 ban-relative-imports = "all"
+
+[tool.ruff.lint.per-file-ignores]
+# 给模型的说明是成段的中文，按句子折行，不按列宽
+"src/buzzhive/editorial/application/prompts.py" = ["E501"]
 
 [tool.pyright]
 include = ["src", "tests"]
@@ -88,12 +94,15 @@ type = "forbidden"
 source_modules = [
     "buzzhive.ingestion.domain",
     "buzzhive.content.domain",
+    "buzzhive.editorial.domain",
 ]
 forbidden_modules = [
     "buzzhive.ingestion.application",
     "buzzhive.ingestion.adapters",
     "buzzhive.content.application",
     "buzzhive.content.adapters",
+    "buzzhive.editorial.application",
+    "buzzhive.editorial.adapters",
     "buzzhive.entrypoints",
     "buzzhive.platform",
     "sqlalchemy",
@@ -102,6 +111,7 @@ forbidden_modules = [
     "pydantic",
     "alembic",
     "feedparser",
+    "typst",
     "selectolax",
     "yaml",
 ]
@@ -112,15 +122,18 @@ type = "forbidden"
 source_modules = [
     "buzzhive.ingestion.application",
     "buzzhive.content.application",
+    "buzzhive.editorial.application",
 ]
 forbidden_modules = [
     "buzzhive.ingestion.adapters",
     "buzzhive.content.adapters",
+    "buzzhive.editorial.adapters",
     "buzzhive.entrypoints",
     "buzzhive.platform",
     "sqlalchemy",
     "httpx",
     "fastapi",
+    "typst",
 ]
 
 [[tool.importlinter.contracts]]
@@ -134,10 +147,39 @@ forbidden_modules = [
 ]
 
 [[tool.importlinter.contracts]]
-name = "规则 3b：ingestion 不认识 content"
+name = "规则 3b：ingestion 不认识 content，两者都不认识 editorial"
 type = "forbidden"
 source_modules = ["buzzhive.ingestion"]
-forbidden_modules = ["buzzhive.content"]
+forbidden_modules = ["buzzhive.content", "buzzhive.editorial"]
+
+[[tool.importlinter.contracts]]
+name = "规则 3b（续）：content 不认识 editorial"
+type = "forbidden"
+source_modules = ["buzzhive.content"]
+forbidden_modules = ["buzzhive.editorial"]
+
+# editorial 要同步查询「窗口内的事件」，所以 content 给它开了一个门面（content/facade.py）。
+# 门面自己当然要导入 content 的用例，这里只禁止 editorial 直接伸手进去。
+[[tool.importlinter.contracts]]
+name = "规则 3c：editorial 只能通过门面和事件定义认识 content，不认识 ingestion"
+type = "forbidden"
+source_modules = ["buzzhive.editorial"]
+forbidden_modules = [
+    "buzzhive.content.domain",
+    "buzzhive.content.application",
+    "buzzhive.content.adapters",
+    "buzzhive.ingestion",
+]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "规则 3d：editorial 的领域与用例不认识别的上下文，跨上下文的翻译只在适配器（防腐层）里"
+type = "forbidden"
+source_modules = [
+    "buzzhive.editorial.domain",
+    "buzzhive.editorial.application",
+]
+forbidden_modules = ["buzzhive.content", "buzzhive.ingestion"]
 
 [[tool.importlinter.contracts]]
 name = "规则 4：只有 entrypoints 做组装；shared 与 platform 不依赖任何限界上下文"
@@ -147,6 +189,7 @@ source_modules = [
     "buzzhive.platform",
     "buzzhive.ingestion",
     "buzzhive.content",
+    "buzzhive.editorial",
 ]
 forbidden_modules = ["buzzhive.entrypoints"]
 
@@ -160,4 +203,5 @@ source_modules = [
 forbidden_modules = [
     "buzzhive.ingestion",
     "buzzhive.content",
+    "buzzhive.editorial",
 ]

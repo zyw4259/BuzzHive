@@ -5,8 +5,9 @@
 """
 
 from buzzhive.content.adapters.persistence import tables as content_tables
+from buzzhive.editorial.adapters.persistence import tables as editorial_tables
 from buzzhive.ingestion.adapters.persistence import tables as ingestion_tables
 from buzzhive.platform import outbox
 from buzzhive.platform.db import metadata
 
-__all__ = ["content_tables", "ingestion_tables", "metadata", "outbox"]
+__all__ = ["content_tables", "editorial_tables", "ingestion_tables", "metadata", "outbox"]

@@ -88,6 +88,20 @@ async def test_hackernews_keeps_discussion_link_and_score() -> None:
         assert entry.published_at is not None
 
 
+async def test_linuxdo_daily_sections_are_ranked_independently() -> None:
+    sections = [f for f in FEEDS if f.slug.startswith("linuxdo-") and f.config.get("section")]
+    assert len(sections) == 12
+    for section in sections:
+        entries = await replay(section.slug)
+        assert len(entries) <= 10
+        assert all(e.url.startswith("https://linux.do/t/") for e in entries)
+
+    develop = await replay("linuxdo-develop")
+    assert len(develop) == 10
+    assert all("开发调优" in e.extra["tags"] for e in develop)
+    assert len(await replay("linuxdo-top-daily")) > 10
+
+
 async def test_weibo_skips_ads_and_builds_search_links() -> None:
     entries = await replay("weibo-hot")
     # 话题类热搜的查询词带 #（编码为 %23），普通热搜词不带；两种都直接采用平台给出的查询词

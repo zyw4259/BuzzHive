@@ -102,6 +102,7 @@ class BoardEntry:
     previous_rank: int | None  # 在上一份快照里的位次；不在上一份快照里则为 None
     title: str
     url: str
+    canonical_url: str  # 规范化之后的链接，事件聚合时用来比对
     heat: float | None
     excerpt: str | None
     author: str | None
@@ -152,7 +153,7 @@ class BoardQuery(Protocol):
         ...
 
     async def wall(self, *, at: datetime | None = None, limit: int = 10) -> list[BoardView]:
-        """全部 Feed 的榜单，用于总览页。"""
+        """各平台的全站榜单，用于总览与主榜合并，不含板块分榜。"""
         ...
 
     async def timeline(
@@ -160,10 +161,74 @@ class BoardQuery(Protocol):
     ) -> list[TimelineBucket] | None:
         """变化时间线：自 since 起按固定时长分桶，只返回有变化的桶。
 
-        给出 feed_slug 则只看这一个 Feed；该 Feed 不存在返回 None。
+        默认与总览范围一致。给出 feed_slug 则只看这一个 Feed；该 Feed 不存在返回 None。
         """
         ...
 
     async def search(self, query: str, *, limit: int = 30) -> list[SearchHit]:
         """按标题或摘要里的文字查找收录过的条目，最近在榜的排在前面。"""
+        ...
+
+
+# ---------------------------------------------------------------- 一段时间窗口内的条目
+
+
+@dataclass(frozen=True, slots=True)
+class WindowEntry:
+    """一个条目在某个榜单上、某段时间窗口内的表现。"""
+
+    feed: FeedInfo
+    item_id: UUID
+    title: str
+    url: str
+    canonical_url: str
+    excerpt: str | None
+    published_at: datetime | None
+    extra: dict[str, Any]
+    best_rank: int | None  # 窗口内的最高位次；流型没有位次
+    peak_heat: float | None  # 窗口内平台热度的峰值
+    seen_from: datetime  # 窗口内最早在榜的时刻
+    seen_to: datetime  # 窗口内最晚在榜的时刻
+    # 窗口内在榜的总时长（秒），按快照逐段累计：中途离榜的那段不算。流型没有这个概念，为 None
+    present_seconds: float | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class WindowScan:
+    feeds: list[FeedInfo]  # 范围内的 Feed，按目录顺序
+    snapshots: int  # 窗口内写下的榜单快照份数
+    entries: list[WindowEntry]
+
+
+class WindowQuery(Protocol):
+    async def feeds(
+        self, *, category: str | None = None, source: str | None = None
+    ) -> list[FeedInfo]:
+        """范围内参与主榜的 Feed（不含板块分榜），按目录顺序。"""
+        ...
+
+    async def scan(
+        self,
+        *,
+        start: datetime,
+        end: datetime,
+        category: str | None = None,
+        source: str | None = None,
+    ) -> WindowScan:
+        """[start, end) 内各榜单上出现过的条目。category、source 用来限定范围，都不给即全部。
+
+        榜单型：窗口内在榜的条目，位次取窗口内的最高位次；窗口开始那一刻的榜单
+        （开始之前最近的一份快照）也算在内。流型：窗口内第一次见到的条目。
+        与主榜一样不含板块分榜。
+        """
+        ...
+
+    async def coverage(
+        self,
+        windows: Sequence[tuple[datetime, datetime]],
+        *,
+        category: str | None = None,
+        source: str | None = None,
+    ) -> list[int]:
+        """每个窗口内在榜的条目数，顺序与 windows 一致。用来判断某一天、某一周有没有数据。"""
         ...

@@ -1,4 +1,4 @@
-"""工作进程：调度到期的 Feed 并执行抓取，同时运行发件箱中继。
+"""工作进程：调度到期的 Feed 并执行抓取，运行发件箱中继与刊期执行器。
 
 调度采用「到期表 + 定时 tick」：每个 tick 从数据库领取 next_run_at 已到的 Feed。
 抓取周期因此是数据而不是代码，进程重启后也会自然补上停机期间到期的任务。
@@ -11,6 +11,7 @@ import signal
 from collections import defaultdict
 
 from buzzhive.entrypoints.bootstrap import Container
+from buzzhive.entrypoints.edition_loop import EditionLoop
 from buzzhive.ingestion.application.ports import ClaimedFeed
 
 log = logging.getLogger(__name__)
@@ -26,10 +27,12 @@ class Worker:
         self._source_slots: defaultdict[str, asyncio.Semaphore] = defaultdict(
             lambda: asyncio.Semaphore(limit)
         )
+        self._editions = EditionLoop(container)
 
     def stop(self) -> None:
         self._stop.set()
         self._c.relay.wake()
+        self._editions.stop()
 
     async def run(self) -> None:
         result = await self._c.sync_catalog.execute()
@@ -43,6 +46,7 @@ class Worker:
         async with asyncio.TaskGroup() as group:
             group.create_task(self._scheduler_loop())
             group.create_task(self._relay_loop())
+            group.create_task(self._editions.run())
         if self._running:
             await asyncio.gather(*self._running, return_exceptions=True)
 
