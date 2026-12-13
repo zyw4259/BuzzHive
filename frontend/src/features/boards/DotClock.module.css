@@ -1,0 +1,27 @@
+.matrix {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.off {
+  fill: var(--cell-off);
+}
+
+.lit {
+  fill: var(--ink);
+  transition: fill var(--dur) ease;
+  /* 第一次亮起时从左往右扫过去 */
+  animation: scan 700ms var(--ease-out) both;
+}
+
+/* 回看时数字变成琥珀色，一眼看出不是现在 */
+.matrix[data-past="true"] .lit {
+  fill: var(--amber);
+}
+
+@keyframes scan {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+}

@@ -192,13 +192,120 @@
   transform: translateX(-100%);
 }
 
+/*
+ * 卡片里的小号：柱子并成整齐的格，下面是一把刻度尺（小格、大格）；
+ * 指针是一根细线，末端一颗带防滑纹的键帽，压在刻度尺上。
+ */
+.scrubber[data-compact="true"] {
+  --bars-height: 40px;
+}
+
+.scrubber[data-compact="true"] .track {
+  height: calc(var(--bars-height) + 14px);
+  margin-inline: 2px;
+  padding-top: 0;
+  border-bottom: 0;
+}
+
+.scrubber[data-compact="true"] .layer {
+  gap: 2px;
+}
+
+.scrubber[data-compact="true"] .layer i {
+  border-radius: 0;
+  background: #e7e9ee;
+}
+
+.scrubber[data-compact="true"] .layer[data-past="true"] i {
+  background: var(--haze);
+}
+
+.ruler {
+  position: absolute;
+  top: calc(var(--bars-height) + 3px);
+  right: 0;
+  left: 0;
+  height: 8px;
+  border-top: 1px solid #cfd3da;
+}
+
+/* 小格短、大格长，都落在整齐的时刻上 */
+.ruler i {
+  position: absolute;
+  top: 0;
+  left: calc(var(--x) * 100%);
+  width: 1px;
+  height: 4px;
+  background: #cfd3da;
+}
+
+.ruler i[data-major="true"] {
+  height: 8px;
+  background: var(--tick);
+}
+
+.scrubber[data-compact="true"] .playhead {
+  top: -3px;
+  bottom: 0;
+}
+
+.scrubber[data-compact="true"] .playhead::before {
+  inset: 0 auto 11px -0.5px;
+  width: 1px;
+  border-radius: 0;
+}
+
+.scrubber[data-compact="true"] .knob {
+  top: auto;
+  bottom: 0;
+  left: -7px;
+  width: 14px;
+  height: 11px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px rgb(18 24 38 / 14%),
+    0 1px 2px rgb(18 24 38 / 12%);
+}
+
+.scrubber[data-compact="true"] .knob::before {
+  position: absolute;
+  inset: 3px 4px;
+  background: repeating-linear-gradient(90deg, #aeb4bf 0 1px, transparent 1px 2.5px);
+  content: "";
+}
+
+.scrubber[data-compact="true"] .track:hover .knob,
+.scrubber[data-compact="true"] .track[data-dragging="true"] .knob {
+  transform: none;
+  box-shadow:
+    0 0 0 1px rgb(18 24 38 / 28%),
+    0 1px 3px rgb(18 24 38 / 18%);
+}
+
+.scrubber[data-compact="true"] .ghost::before {
+  inset: 0 auto 14px 0;
+}
+
+.scrubber[data-compact="true"] .tag {
+  top: 2px;
+}
+
+.small {
+  height: 20px;
+  margin-top: 6px;
+  font-stretch: 90%;
+  line-height: 20px;
+}
+
 @media (width <= 640px) {
-  .scrubber {
+  .scrubber:not([data-compact="true"]) {
     --bars-height: 40px;
   }
 
-  /* 窄屏放不下所有刻度：隔一个显示一个 */
-  .tick:nth-child(even):not([data-edge]) {
+  /* 窄屏放不下所有刻度：隔一个显示一个（卡片里的小号本来就少，不用隔） */
+  .axis:not(.small) .tick:nth-child(even):not([data-edge]) {
     display: none;
   }
 }

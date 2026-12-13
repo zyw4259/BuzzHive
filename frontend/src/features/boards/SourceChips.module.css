@@ -1,0 +1,108 @@
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1px;
+  width: fit-content;
+  max-width: 100%;
+  margin-bottom: 24px;
+  padding: 5px;
+  border-radius: 16px;
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+}
+
+.group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+}
+
+.chip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 38px;
+  padding: 0 9px 0 7px;
+  border-radius: 11px;
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 500;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.chip:hover {
+  background: var(--soft);
+}
+
+.chip[aria-current="page"] {
+  background: var(--ink);
+  color: var(--paper);
+  font-weight: 650;
+}
+
+.chip[aria-current="page"] > i {
+  box-shadow: 0 0 0 1.5px rgb(255 255 255 / 85%);
+}
+
+.chip[data-all="true"] {
+  padding-inline: 12px;
+}
+
+.chip[data-all="true"] svg {
+  color: var(--slate);
+}
+
+/* 选中「全部」时，格子图标亮成蜜色，和其他地方的指示灯是一回事 */
+.chip[data-all="true"][aria-current="page"] svg {
+  color: var(--honey);
+}
+
+.gap {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin-inline: 5px;
+  background: var(--line);
+}
+
+/* 手机上横着滑；被截断的一头淡出 */
+@media (width <= 680px) {
+  .chips {
+    flex-wrap: nowrap;
+    width: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .chips::-webkit-scrollbar {
+    display: none;
+  }
+
+  .group {
+    flex: none;
+    flex-wrap: nowrap;
+  }
+
+  .chips[data-fade="right"] {
+    mask-image: linear-gradient(to right, #000 calc(100% - 56px), transparent);
+  }
+
+  .chips[data-fade="left"] {
+    mask-image: linear-gradient(to left, #000 calc(100% - 56px), transparent);
+  }
+
+  .chips[data-fade="both"] {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      #000 56px,
+      #000 calc(100% - 56px),
+      transparent
+    );
+  }
+}

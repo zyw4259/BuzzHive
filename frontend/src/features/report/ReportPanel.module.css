@@ -1,0 +1,477 @@
+.panel {
+  display: grid;
+  gap: 14px;
+  padding: 16px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 1.6;
+}
+
+/* ---------------------------------------------------------------- 顶上：标题与关闭 */
+
+.top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 2px 0 0 2px;
+}
+
+.title {
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.about {
+  margin-top: 1px;
+}
+
+.close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin: -3px -4px 0 0;
+  border-radius: var(--radius-md);
+  color: var(--faint);
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.close:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* ---------------------------------------------------------------- 要解读什么：范围与档期 */
+
+.ticket {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-block);
+  background: var(--soft);
+}
+
+.scope {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* 全网、领域没有平台图标，用一块墨色的小牌子 */
+.glyph {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: #fff;
+}
+
+.what {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  line-height: 1.35;
+}
+
+.what b {
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.what span {
+  overflow: hidden;
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 档期：一块白色的拨盘，左右两个箭头翻一天（一周） */
+.period {
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr) 36px;
+  align-items: center;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--paper);
+  box-shadow: var(--shadow-raised);
+}
+
+.turn {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  border-radius: var(--radius-md);
+  color: var(--slate);
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease,
+    opacity var(--dur-fast) ease;
+}
+
+.turn:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.turn:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.when {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.when strong {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+/* 今天、本周：蜜色的小牌子，和时间线上「现在」是一个意思 */
+.when span {
+  padding: 1px 7px;
+  border-radius: var(--radius-sm);
+  background: var(--honey-soft);
+  color: var(--amber);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------- 还没生成过 */
+
+.compose {
+  display: grid;
+  gap: 12px;
+}
+
+.facts {
+  display: grid;
+  gap: 5px;
+  padding: 0 2px;
+}
+
+.facts > div {
+  display: grid;
+  grid-template-columns: 2.6em minmax(0, 1fr);
+  gap: 10px;
+}
+
+.facts dt {
+  color: var(--faint);
+}
+
+.facts dd {
+  color: var(--ink-soft);
+}
+
+.facts b {
+  color: var(--ink);
+  font-weight: 650;
+}
+
+.go {
+  width: 100%;
+  height: 42px;
+  font-size: var(--text-md);
+}
+
+.go svg {
+  color: var(--honey);
+}
+
+.note {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.error {
+  color: var(--danger);
+  font-size: var(--text-xs);
+  text-align: center;
+}
+
+.loading {
+  display: grid;
+  gap: 10px;
+  padding: 2px;
+}
+
+.blank {
+  display: grid;
+  gap: 2px;
+  padding: 14px;
+  border-radius: var(--radius-block);
+  background: var(--soft);
+  text-align: center;
+}
+
+.blank p {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.blank span {
+  font-size: var(--text-xs);
+}
+
+.trouble {
+  display: grid;
+  justify-items: start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-block);
+  background: var(--danger-soft);
+  color: var(--ink-soft);
+}
+
+.trouble b {
+  color: var(--danger);
+  font-weight: 650;
+}
+
+/* ---------------------------------------------------------------- 正在生成 */
+
+.working {
+  display: grid;
+  gap: 10px;
+}
+
+.status {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px;
+}
+
+.status b {
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+
+.status span {
+  color: var(--slate);
+  font-weight: 600;
+}
+
+.working ol {
+  padding: 0 2px;
+}
+
+/* 模型正在写的标题：一块读数窗，和页头的时钟是同一种凹进去的屏幕 */
+.screen {
+  padding: 9px 12px;
+  border-radius: var(--radius-md);
+  background: var(--display);
+  box-shadow: var(--shadow-recess);
+  color: var(--ink);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.screen span {
+  margin-right: 8px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: 500;
+}
+
+/* ---------------------------------------------------------------- 已经有一份报告 */
+
+.ready {
+  display: grid;
+  gap: 12px;
+}
+
+.sheet {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 14px;
+  align-items: start;
+}
+
+/* 第一页的缩略图：一张纸，轻轻浮在面板上；指上去抬起一点 */
+.cover {
+  display: block;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--paper);
+  box-shadow:
+    0 0 0 1px rgb(18 24 38 / 8%),
+    0 2px 4px rgb(18 24 38 / 6%),
+    0 10px 22px -10px rgb(18 24 38 / 30%);
+  transition:
+    transform var(--dur) var(--ease-out),
+    box-shadow var(--dur) var(--ease-out);
+}
+
+.cover:hover {
+  box-shadow:
+    0 0 0 1px rgb(18 24 38 / 10%),
+    0 3px 6px rgb(18 24 38 / 8%),
+    0 16px 28px -10px rgb(18 24 38 / 34%);
+  transform: translateY(-2px);
+}
+
+.cover img {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 595 / 842;
+}
+
+.info {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  padding-top: 1px;
+}
+
+.kicker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.draft {
+  padding: 0 6px;
+  border-radius: var(--radius-sm);
+  background: var(--honey-soft);
+  color: var(--amber);
+}
+
+.headline {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--ink);
+  font-size: var(--text-md);
+  font-weight: 650;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.meta {
+  color: var(--faint);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+/* 模型没有用上：蜜色的一条说明，和报告第一页上的那一条是同一个意思 */
+.fallback {
+  padding: 8px 12px;
+  border-radius: var(--radius-md);
+  background: var(--honey-soft);
+  color: var(--ink-soft);
+  font-size: var(--text-xs);
+  line-height: 1.6;
+}
+
+.fallback b {
+  color: var(--amber);
+  font-weight: 650;
+}
+
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.actions a {
+  height: 40px;
+}
+
+.again {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: -4px 0 -2px -4px;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.again span {
+  min-width: 0;
+}
+
+/* ---------------------------------------------------------------- 最近的报告 */
+
+.recent {
+  display: grid;
+  margin: 0 -6px -6px;
+  padding: 10px 6px 0;
+  box-shadow: 0 -1px 0 var(--line);
+}
+
+.recent h4 {
+  padding: 0 8px 4px;
+  line-height: 1.4;
+  color: var(--faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.recent a {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 8px;
+  border-radius: 9px;
+  color: var(--slate);
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.recent a:hover {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+.recent a svg {
+  color: var(--faint);
+}
+
+.name {
+  color: var(--ink);
+  font-weight: 550;
+}
+
+.pages {
+  font-size: var(--text-xs);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cover {
+    transition: none;
+  }
+}

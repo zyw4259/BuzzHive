@@ -17,6 +17,19 @@ export type SearchHit = Schemas["SearchHitOut"];
 export type FeedStatus = Schemas["FeedOut"];
 export type FetchRun = Schemas["FetchRunOut"];
 export type FetchReport = Schemas["FetchReportOut"];
+export type Stories = Schemas["StoriesOut"];
+export type Story = Schemas["StoryOut"];
+export type StoryMember = Schemas["StoryMemberOut"];
+export type Editorial = Schemas["EditorialOut"];
+export type ScopeInfo = Schemas["ScopeOut"];
+export type Period = Schemas["PeriodOut"];
+export type EditionKind = Schemas["EditionKind"];
+export type Edition = Schemas["EditionOut"];
+export type EditionBrief = Schemas["EditionBriefOut"];
+export type EditionProgress = Schemas["ProgressOut"];
+export type ReportFile = Schemas["ReportOut"];
+export type Shelf = Schemas["ShelfOut"];
+export type ShelfSlot = Schemas["SlotOut"];
 
 /** 接口调用失败。status 为 0 表示根本没连上服务。 */
 export class ApiError extends Error {
@@ -38,6 +51,8 @@ type Params = Record<string, string | number | undefined>;
 interface RequestOptions {
   params?: Params;
   method?: "GET" | "POST";
+  /** 随请求发送的 JSON */
+  body?: unknown;
   signal?: AbortSignal;
 }
 
@@ -53,7 +68,11 @@ async function request<T>(path: string, options: RequestOptions = {}): Promise<T
     response = await fetch(url, {
       method: options.method ?? "GET",
       signal: options.signal ?? null,
-      headers: { Accept: "application/json" },
+      headers:
+        options.body === undefined
+          ? { Accept: "application/json" }
+          : { Accept: "application/json", "Content-Type": "application/json" },
+      body: options.body === undefined ? null : JSON.stringify(options.body),
     });
   } catch (cause) {
     if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
@@ -87,6 +106,9 @@ export const api = {
   wall: (args: { at?: string | undefined; limit?: number }, signal?: AbortSignal) =>
     request<Wall>("/api/v1/wall", { params: { at: args.at, limit: args.limit }, signal }),
 
+  stories: (args: { at?: string | undefined; category?: string | undefined }, signal?: AbortSignal) =>
+    request<Stories>("/api/v1/stories", { params: { at: args.at, category: args.category }, signal }),
+
   board: (
     feed: string,
     args: { at?: string | undefined; limit?: number },
@@ -116,4 +138,23 @@ export const api = {
 
   runNow: (feed: string) =>
     request<FetchReport>(`/api/v1/admin/feeds/${slug(feed)}/run`, { method: "POST" }),
+
+  editorial: (signal?: AbortSignal) => request<Editorial>("/api/v1/editorial", { signal }),
+
+  shelf: (scope: string, signal?: AbortSignal) =>
+    request<Shelf>("/api/v1/editions/shelf", { params: { scope }, signal }),
+
+  /** 按 ID 取一版解读：状态、进度，发表之后还有报告的地址。 */
+  edition: (id: string, signal?: AbortSignal) =>
+    request<Edition>(`/api/v1/editions/${slug(id)}`, { signal }),
+
+  recentEditions: (signal?: AbortSignal) =>
+    request<EditionBrief[]>("/api/v1/editions", { params: { limit: 6 }, signal }),
+
+  /** 登记一版解读，生成在后台进行。同一期已经在生成时，返回的是那一版。 */
+  requestEdition: (body: { kind: EditionKind; period: string; scope: string }) =>
+    request<Edition>("/api/v1/editions", { method: "POST", body }),
 };
+
+/** 某一版解读的生成进度（SSE）的地址。 */
+export const editionEventsUrl = (id: string) => `/api/v1/editions/${slug(id)}/events`;

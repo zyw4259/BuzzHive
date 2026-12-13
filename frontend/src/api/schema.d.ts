@@ -4,6 +4,143 @@
  */
 
 export interface paths {
+    "/api/v1/editorial": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 解读功能的现状：用的哪个模型、有哪些范围可选、今天是哪一期 */
+        get: operations["get_editorial_api_v1_editorial_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/shelf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 报架：某个范围最近的各期，哪些有数据、哪些已有解读 */
+        get: operations["get_shelf_api_v1_editions_shelf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 最近发表的解读 */
+        get: operations["list_editions_api_v1_editions_get"];
+        put?: never;
+        /** 生成一版解读。立刻返回，生成在后台进行；同一期已在生成时返回那一版 */
+        post: operations["request_edition_api_v1_editions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/{edition_id}/report.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 这一版排好的 PDF 报告。默认在浏览器里打开，加 download=1 存成文件 */
+        get: operations["edition_report_api_v1_editions__edition_id__report_pdf_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/{edition_id}/cover.png": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 报告第一页的预览图 */
+        get: operations["edition_cover_api_v1_editions__edition_id__cover_png_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/{edition_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 生成进度（SSE）。每条 progress 消息是一个 ProgressOut；结束时发一条 done */
+        get: operations["edition_events_api_v1_editions__edition_id__events_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/{kind}/{period}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 某一期的解读。默认取最新的一版；这一期还没有生成过时返回 404 */
+        get: operations["get_edition_of_api_v1_editions__kind___period__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/editions/{edition_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 按 ID 取一版解读 */
+        get: operations["get_edition_api_v1_editions__edition_id__get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/healthz": {
         parameters: {
             query?: never;
@@ -28,8 +165,25 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** 全部榜单的前几条；带 at 参数即时光机 */
+        /** 各平台全站榜的前几条；带 at 参数即时光机 */
         get: operations["get_wall_api_v1_wall_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** 各平台合成的一条主榜：同一件事只出现一次，按跨平台热度排序；带 at 参数即时光机 */
+        get: operations["list_stories_api_v1_stories_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -144,6 +298,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** AppearanceOut */
+        AppearanceOut: {
+            /** Source Slug */
+            source_slug: string;
+            /** Source Name */
+            source_name: string;
+            /** Feed Slug */
+            feed_slug: string;
+            /** Feed Name */
+            feed_name: string;
+            /** Feed Kind */
+            feed_kind: string;
+            /** Category */
+            category: string;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Excerpt */
+            excerpt: string | null;
+            /** Best Rank */
+            best_rank: number | null;
+            /** Hours */
+            hours: number;
+            /** Label */
+            label: string | null;
+            /** Heat */
+            heat: number | null;
+            /** Heat Label */
+            heat_label: string | null;
+        };
         /** BoardEntryOut */
         BoardEntryOut: {
             /**
@@ -191,6 +381,134 @@ export interface components {
             /** Entries */
             entries: components["schemas"]["BoardEntryOut"][];
         };
+        /** ContentOut */
+        ContentOut: {
+            /** Headline */
+            headline: string;
+            /** Lead */
+            lead: string;
+            /** Highlights */
+            highlights: string[];
+            /** Sections */
+            sections: components["schemas"]["SectionOut"][];
+            /** Watch */
+            watch: string[];
+            /** Refs */
+            refs: string[];
+        };
+        /** EditionBriefOut */
+        EditionBriefOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Scope Key */
+            scope_key: string;
+            /** Scope Label */
+            scope_label: string;
+            kind: components["schemas"]["EditionKind"];
+            /** Period Key */
+            period_key: string;
+            /** Revision */
+            revision: number;
+            /** Status */
+            status: string;
+            /** Final */
+            final: boolean;
+            /** Headline */
+            headline: string | null;
+            /** Lead */
+            lead: string | null;
+            /** Writer */
+            writer: string | null;
+            /** Model */
+            model: string | null;
+            report: components["schemas"]["ReportOut"] | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Finished At */
+            finished_at: string | null;
+        };
+        /**
+         * EditionKind
+         * @enum {string}
+         */
+        EditionKind: "daily" | "weekly";
+        /** EditionOut */
+        EditionOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Scope Key */
+            scope_key: string;
+            /** Scope Label */
+            scope_label: string;
+            period: components["schemas"]["PeriodOut"];
+            /** Revision */
+            revision: number;
+            /** Status */
+            status: string;
+            /** Final */
+            final: boolean;
+            /** Cutoff */
+            cutoff: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /** Started At */
+            started_at: string | null;
+            /** Finished At */
+            finished_at: string | null;
+            /** Writer */
+            writer: string | null;
+            /** Model */
+            model: string | null;
+            /** Prompt Version */
+            prompt_version: string | null;
+            usage: components["schemas"]["UsageOut"] | null;
+            /** Notes */
+            notes: string[];
+            /** Error */
+            error: string | null;
+            report: components["schemas"]["ReportOut"] | null;
+            content: components["schemas"]["ContentOut"] | null;
+            /** Materials */
+            materials: components["schemas"]["MaterialOut"][];
+            stats: components["schemas"]["StatsOut"] | null;
+            progress: components["schemas"]["ProgressOut"] | null;
+            /** Revisions */
+            revisions: components["schemas"]["EditionBriefOut"][];
+        };
+        /** EditionRequestIn */
+        EditionRequestIn: {
+            /**
+             * Scope
+             * @default all
+             */
+            scope: string;
+            kind: components["schemas"]["EditionKind"];
+            /** Period */
+            period: string;
+        };
+        /** EditorialOut */
+        EditorialOut: {
+            /** Model */
+            model: string | null;
+            /** Timezone */
+            timezone: string;
+            today: components["schemas"]["PeriodOut"];
+            this_week: components["schemas"]["PeriodOut"];
+            /** Scopes */
+            scopes: components["schemas"]["ScopeOut"][];
+        };
         /** FeedOut */
         FeedOut: {
             /** Slug */
@@ -203,6 +521,8 @@ export interface components {
             source_name: string;
             /** Category */
             category: string;
+            /** Section */
+            section: string | null;
             /** Kind */
             kind: string;
             /** Enabled */
@@ -285,6 +605,174 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /** MaterialOut */
+        MaterialOut: {
+            /** Ref */
+            ref: string;
+            /** Title */
+            title: string;
+            /** Heat */
+            heat: number;
+            /** Sources */
+            sources: number;
+            /** Hours */
+            hours: number;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Appearances */
+            appearances: components["schemas"]["AppearanceOut"][];
+        };
+        /** PeriodOut */
+        PeriodOut: {
+            kind: components["schemas"]["EditionKind"];
+            /** Key */
+            key: string;
+            /** Label */
+            label: string;
+            /**
+             * First Day
+             * Format: date
+             */
+            first_day: string;
+            /**
+             * Last Day
+             * Format: date
+             */
+            last_day: string;
+            /**
+             * Start
+             * Format: date-time
+             */
+            start: string;
+            /**
+             * End
+             * Format: date-time
+             */
+            end: string;
+        };
+        /**
+         * PreviewOut
+         * @description 模型写到一半的稿件。没写到的部分是空的。
+         */
+        PreviewOut: {
+            /**
+             * Headline
+             * @default
+             */
+            headline: string;
+            /**
+             * Lead
+             * @default
+             */
+            lead: string;
+            /**
+             * Highlights
+             * @default []
+             */
+            highlights: string[];
+            /**
+             * Sections
+             * @default []
+             */
+            sections: components["schemas"]["PreviewSectionOut"][];
+            /**
+             * Watch
+             * @default []
+             */
+            watch: string[];
+        };
+        /** PreviewSectionOut */
+        PreviewSectionOut: {
+            /**
+             * Title
+             * @default
+             */
+            title: string;
+            /**
+             * Kicker
+             * @default
+             */
+            kicker: string;
+            /**
+             * Paragraphs
+             * @default []
+             */
+            paragraphs: string[];
+        };
+        /**
+         * ProgressOut
+         * @description 生成进度。SSE 推送的每条消息也是这个结构。
+         */
+        ProgressOut: {
+            /** Status */
+            status: string;
+            /** Stage */
+            stage: string | null;
+            /** Seq */
+            seq: number;
+            /** Steps */
+            steps: {
+                [key: string]: {
+                    [key: string]: unknown;
+                };
+            };
+            preview: components["schemas"]["PreviewOut"] | null;
+            /** Note */
+            note: string | null;
+            /** Elapsed Ms */
+            elapsed_ms: number | null;
+            /** Error */
+            error: string | null;
+        };
+        /**
+         * ReportOut
+         * @description 排好的 PDF 报告。地址是相对路径，直接拿去当链接用。
+         */
+        ReportOut: {
+            /** Pages */
+            pages: number;
+            /** Size */
+            size: number;
+            /** Url */
+            url: string;
+            /** Download Url */
+            download_url: string;
+            /** Cover Url */
+            cover_url: string;
+        };
+        /** RhythmPointOut */
+        RhythmPointOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Stories */
+            stories: number;
+        };
+        /** ScopeOut */
+        ScopeOut: {
+            /** Key */
+            key: string;
+            /** Kind */
+            kind: string;
+            /** Value */
+            value: string | null;
+            /** Label */
+            label: string;
+            /** Category */
+            category: string | null;
+            /** Sources */
+            sources: number;
+        };
         /** SearchHitOut */
         SearchHitOut: {
             /**
@@ -319,6 +807,146 @@ export interface components {
             /** Best Rank */
             best_rank: number | null;
         };
+        /** SectionOut */
+        SectionOut: {
+            /** Title */
+            title: string;
+            /** Kicker */
+            kicker: string;
+            /** Paragraphs */
+            paragraphs: string[];
+            /** Refs */
+            refs: string[];
+        };
+        /** ShelfOut */
+        ShelfOut: {
+            scope: components["schemas"]["ScopeOut"];
+            /** Daily */
+            daily: components["schemas"]["SlotOut"][];
+            /** Weekly */
+            weekly: components["schemas"]["SlotOut"][];
+        };
+        /** SlotOut */
+        SlotOut: {
+            period: components["schemas"]["PeriodOut"];
+            /** Entries */
+            entries: number;
+            /** Closed */
+            closed: boolean;
+            edition: components["schemas"]["EditionBriefOut"] | null;
+        };
+        /** SourceTallyOut */
+        SourceTallyOut: {
+            /** Source Slug */
+            source_slug: string;
+            /** Source Name */
+            source_name: string;
+            /** Category */
+            category: string;
+            /** Stories */
+            stories: number;
+            /** Selected */
+            selected: number;
+        };
+        /** StatsOut */
+        StatsOut: {
+            /** Feeds */
+            feeds: number;
+            /** Sources */
+            sources: number;
+            /** Snapshots */
+            snapshots: number;
+            /** Entries */
+            entries: number;
+            /** Stories */
+            stories: number;
+            /** Multi Source */
+            multi_source: number;
+            /** Selected */
+            selected: number;
+            /** By Source */
+            by_source: components["schemas"]["SourceTallyOut"][];
+            /** Rhythm */
+            rhythm: components["schemas"]["RhythmPointOut"][];
+            /** Bucket Seconds */
+            bucket_seconds: number;
+            /** Carried */
+            carried: number;
+        };
+        /** StoriesOut */
+        StoriesOut: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Category */
+            category: string | null;
+            /** Total */
+            total: number;
+            /** Counts */
+            counts: {
+                [key: string]: number;
+            };
+            /** Feeds */
+            feeds: components["schemas"]["FeedRefOut"][];
+            /** Stories */
+            stories: components["schemas"]["StoryOut"][];
+        };
+        /** StoryMemberOut */
+        StoryMemberOut: {
+            /** Feed Slug */
+            feed_slug: string;
+            /**
+             * Item Id
+             * Format: uuid
+             */
+            item_id: string;
+            /** Rank */
+            rank: number | null;
+            /** Previous Rank */
+            previous_rank: number | null;
+            /** Title */
+            title: string;
+            /** Url */
+            url: string;
+            /** Heat */
+            heat: number | null;
+            /** Published At */
+            published_at: string | null;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Extra */
+            extra: {
+                [key: string]: unknown;
+            };
+            /** Score */
+            score: number;
+        };
+        /** StoryOut */
+        StoryOut: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Heat */
+            heat: number;
+            /** Score */
+            score: number;
+            /** Sources */
+            sources: number;
+            /**
+             * First Seen At
+             * Format: date-time
+             */
+            first_seen_at: string;
+            /** Members */
+            members: components["schemas"]["StoryMemberOut"][];
+        };
         /** TimelineBucketOut */
         TimelineBucketOut: {
             /**
@@ -349,6 +977,17 @@ export interface components {
             bucket_seconds: number;
             /** Buckets */
             buckets: components["schemas"]["TimelineBucketOut"][];
+        };
+        /** UsageOut */
+        UsageOut: {
+            /** Calls */
+            calls: number;
+            /** Prompt Tokens */
+            prompt_tokens: number;
+            /** Completion Tokens */
+            completion_tokens: number;
+            /** Duration Ms */
+            duration_ms: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -382,6 +1021,300 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    get_editorial_api_v1_editorial_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditorialOut"];
+                };
+            };
+        };
+    };
+    get_shelf_api_v1_editions_shelf_get: {
+        parameters: {
+            query?: {
+                /** @description 范围：all、category:tech、source:weibo */
+                scope?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_editions_api_v1_editions_get: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionBriefOut"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    request_edition_api_v1_editions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EditionRequestIn"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edition_report_api_v1_editions__edition_id__report_pdf_get: {
+        parameters: {
+            query?: {
+                /** @description 存成文件，而不是在浏览器里打开 */
+                download?: boolean;
+            };
+            header?: never;
+            path: {
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": unknown;
+                };
+            };
+            /** @description 没有这份报告 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edition_cover_api_v1_editions__edition_id__cover_png_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": unknown;
+                };
+            };
+            /** @description 没有这份报告 */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    edition_events_api_v1_editions__edition_id__events_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_edition_of_api_v1_editions__kind___period__get: {
+        parameters: {
+            query?: {
+                /** @description 范围：all、category:tech、source:weibo */
+                scope?: string;
+                /** @description 第几版；不给即最新 */
+                revision?: number | null;
+            };
+            header?: never;
+            path: {
+                kind: components["schemas"]["EditionKind"];
+                period: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_edition_api_v1_editions__edition_id__get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                edition_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EditionOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     healthz_healthz_get: {
         parameters: {
             query?: never;
@@ -424,6 +1357,40 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["WallOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stories_api_v1_stories_get: {
+        parameters: {
+            query?: {
+                /** @description 只看这个领域：general、tech 或 finance；不给即全部 */
+                category?: string | null;
+                /** @description 回看的时刻（ISO 8601，带时区）；不给即当前 */
+                at?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoriesOut"];
                 };
             };
             /** @description Validation Error */

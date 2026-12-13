@@ -1,0 +1,137 @@
+.report {
+  position: relative;
+  flex: none;
+}
+
+/* 和旁边「热度怎么算」是同一种次要按钮；图标是蜜色的，提示这里通向模型写的东西 */
+.trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px 0 10px;
+  border-radius: var(--radius-md);
+  color: var(--slate);
+  font-size: var(--text-sm);
+  font-weight: 550;
+  white-space: nowrap;
+  transition:
+    background-color var(--dur-fast) ease,
+    color var(--dur-fast) ease;
+}
+
+.trigger > svg:not(.ring) {
+  color: var(--honey-deep);
+}
+
+.trigger:hover,
+.trigger[aria-expanded="true"] {
+  background: var(--soft);
+  color: var(--ink);
+}
+
+/* 正在生成、刚写好：文字是墨色的，按钮自己就是一块读数 */
+.trigger[data-state="working"],
+.trigger[data-state="published"] {
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 做到哪儿了：一圈浅灰的底，蜜色的一段随进度变长 */
+.ring {
+  flex: none;
+  transform: rotate(-90deg);
+}
+
+.ring circle {
+  fill: none;
+  stroke: var(--mist);
+  stroke-width: 2;
+}
+
+.ring circle + circle {
+  stroke: var(--honey);
+  stroke-dasharray: var(--length);
+  stroke-dashoffset: var(--rest);
+  stroke-linecap: round;
+  transition: stroke-dashoffset var(--dur-slow) var(--ease-out);
+}
+
+/* 写好了还没看：亮一盏灯 */
+.lamp {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-inline: 4px;
+  border-radius: 50%;
+  background: var(--honey);
+  box-shadow: 0 0 0 3px var(--honey-soft);
+}
+
+/* 浮层：从按钮下方右对齐展开；右对齐会伸出屏幕时，按 --shift 往右挪 */
+.pop {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: calc(-1 * var(--shift, 0px));
+  width: min(384px, calc(100vw - 32px));
+  max-height: min(680px, calc(100dvh - 96px));
+  /* 滚进视野时上下各留一点边，上面还要让开吸顶的页头 */
+  scroll-margin: calc(var(--topbar) + 56px) 0 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border-radius: var(--radius-lg);
+  background: var(--paper);
+  box-shadow: var(--shadow-float);
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-4px) scale(0.98);
+  transform-origin: top right;
+  transition:
+    opacity 160ms ease,
+    transform 200ms var(--ease-out);
+}
+
+.pop[data-open="true"] {
+  opacity: 1;
+  pointer-events: auto;
+  transform: none;
+}
+
+/* 手机上按钮不一定靠右，浮层从屏幕底部升起来，左右各留一点边 */
+@media (width <= 560px) {
+  .pop {
+    position: fixed;
+    top: auto;
+    right: 8px;
+    bottom: 8px;
+    left: 8px;
+    width: auto;
+    max-height: calc(100dvh - 24px);
+    transform: translateY(12px);
+    transform-origin: bottom center;
+  }
+}
+
+/* 工具栏放不下三样东西时只留图标。文字用裁剪的办法藏起来，读屏仍然读得到 */
+@media (width <= 480px) {
+  .trigger[data-compact="true"] {
+    padding-inline: 9px;
+  }
+
+  .trigger[data-compact="true"] span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pop,
+  .ring circle + circle {
+    transition: none;
+  }
+}

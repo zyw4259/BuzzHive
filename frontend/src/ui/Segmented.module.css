@@ -8,7 +8,7 @@
   flex: none;
   padding: var(--pad);
   border-radius: var(--radius-md);
-  background: var(--wash);
+  background: rgb(18 24 38 / 5%);
 }
 
 /* 滑块：宽度是一段的宽度，位置按选中的序号平移 */
@@ -53,13 +53,58 @@
   font-size: var(--text-xs);
 }
 
+.xs {
+  --pad: 2px;
+
+  border-radius: 9px;
+}
+
+.xs .thumb {
+  border-radius: 7px;
+}
+
+.xs .text {
+  height: 24px;
+  padding-inline: 9px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* 没有底槽的一组：用在列表顶上的排序，选中的那项是一块浅灰的底 */
+.plain {
+  --pad: 0px;
+
+  gap: 4px;
+  background: none;
+}
+
+.plain .thumb {
+  width: calc((100% - 4px * (var(--count) - 1)) / var(--count));
+  border-radius: 9px;
+  background: rgb(18 24 38 / 5%);
+  box-shadow: none;
+  transform: translateX(calc(var(--index) * (100% + 4px)));
+}
+
+.plain .text {
+  border-radius: 9px;
+}
+
+.plain.md .text {
+  height: 30px;
+  padding-inline: 11px;
+  font-size: 13.5px;
+  font-weight: 550;
+}
+
 .option:hover .text {
   color: var(--ink);
 }
 
 .option input:checked + .text {
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 .option input:focus-visible + .text {

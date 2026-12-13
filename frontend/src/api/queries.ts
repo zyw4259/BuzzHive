@@ -24,6 +24,17 @@ export const wallQuery = (at: string | undefined, limit = 10) =>
     placeholderData: keepPreviousData,
   });
 
+/** 各平台合成的一条主榜。category 不给就是全部领域。 */
+export const storiesQuery = (at: string | undefined, category: string | undefined) =>
+  queryOptions({
+    queryKey: ["stories", at ?? "live", category ?? "all"] as const,
+    queryFn: ({ signal }) => api.stories({ at, category }, signal),
+    staleTime: at ? FOREVER : MINUTE / 2,
+    refetchInterval: at ? false : MINUTE,
+    // 换领域时不该先闪一下别的领域的内容；同一领域换时刻时才保留旧数据
+    placeholderData: (previous) => (previous?.category === (category ?? null) ? previous : undefined),
+  });
+
 export const boardQuery = (feed: string, at: string | undefined, limit = 50) =>
   queryOptions({
     queryKey: ["board", feed, at ?? "live", limit] as const,
@@ -70,4 +81,32 @@ export const searchQuery = (text: string) =>
     enabled: text.length > 0,
     staleTime: MINUTE,
     placeholderData: keepPreviousData,
+  });
+
+// ---------------------------------------------------------------- 解读报告
+//
+// 这几个查询只在读者打开「解读」面板之后才发出（调用处带 enabled），平时不占任何请求。
+
+/** 解读功能的现状：用的哪个模型、有哪些范围、今天是哪一期。 */
+export const editorialQuery = () =>
+  queryOptions({
+    queryKey: ["editorial"] as const,
+    queryFn: ({ signal }) => api.editorial(signal),
+    staleTime: 5 * MINUTE,
+  });
+
+/** 报架：某个范围最近的各期，哪些有数据、哪些已有报告。 */
+export const shelfQuery = (scope: string) =>
+  queryOptions({
+    queryKey: ["shelf", scope] as const,
+    queryFn: ({ signal }) => api.shelf(scope, signal),
+    staleTime: MINUTE / 2,
+  });
+
+/** 最近生成的几份报告。 */
+export const recentEditionsQuery = () =>
+  queryOptions({
+    queryKey: ["editions", "recent"] as const,
+    queryFn: ({ signal }) => api.recentEditions(signal),
+    staleTime: MINUTE / 2,
   });

@@ -1,33 +1,43 @@
+/* 顶栏吸在窗口顶部，半透明，往下翻时仍能看到下面内容的轮廓 */
+.topbar {
+  position: sticky;
+  z-index: 40;
+  top: 0;
+  background: rgb(255 255 255 / 74%);
+  box-shadow: 0 1px 0 rgb(18 24 38 / 7%);
+  backdrop-filter: saturate(1.4) blur(14px);
+}
+
 .bar {
   display: flex;
   align-items: center;
-  gap: 28px;
-  height: 68px;
+  gap: 30px;
+  height: var(--topbar);
 }
 
 .brand {
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 10px;
   border-radius: var(--radius-sm);
 }
 
 /* 字标用同一款字体的宽体，和页面上收窄的数字形成对比 */
 .wordmark {
-  font-size: 17px;
-  font-stretch: 112%;
+  font-size: 18px;
+  font-stretch: 106%;
   font-weight: 700;
   letter-spacing: -0.01em;
 }
 
 .nav {
   display: flex;
-  gap: 2px;
+  gap: 4px;
 }
 
 .link {
-  padding: 6px 12px;
-  border-radius: var(--radius-md);
+  padding: 7px 12px;
+  border-radius: 9px;
   color: var(--slate);
   font-size: var(--text-md);
   font-weight: 500;
@@ -41,9 +51,9 @@
 }
 
 .link[aria-current="page"] {
-  background: var(--wash);
+  background: rgb(18 24 38 / 5%);
   color: var(--ink);
-  font-weight: 600;
+  font-weight: 650;
 }
 
 /* 搜索入口做成输入框的样子，点它或按快捷键都会打开搜索面板 */
@@ -51,12 +61,12 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  width: 232px;
-  height: 36px;
+  width: 272px;
+  height: 38px;
   margin-left: auto;
-  padding: 0 8px 0 11px;
-  border-radius: var(--radius-md);
-  background: var(--wash);
+  padding: 0 8px 0 12px;
+  border-radius: 11px;
+  background: rgb(18 24 38 / 4.5%);
   color: var(--slate);
   font-size: var(--text-sm);
   text-align: left;
@@ -66,7 +76,7 @@
 }
 
 .search:hover {
-  background: var(--wash-strong);
+  background: rgb(18 24 38 / 7%);
   color: var(--ink);
 }
 
@@ -79,10 +89,9 @@
   gap: 3px;
 }
 
-@media (width <= 640px) {
+@media (width <= 680px) {
   .bar {
-    gap: 12px;
-    height: 60px;
+    gap: 14px;
   }
 
   .wordmark {
@@ -90,7 +99,7 @@
   }
 
   .search {
-    width: 36px;
+    width: 38px;
     padding: 0;
     justify-content: center;
   }

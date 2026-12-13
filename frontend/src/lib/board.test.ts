@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { Board, Entry } from "@/api/client";
 
-import { factsOf, flagOf, heatRatio, movementOf, peakHeat, textOf } from "./board";
+import { factsOf, heatRatio, labelOf, movementOf, peakHeat, textOf } from "./board";
 
 function entry(patch: Partial<Entry> = {}): Entry {
   return {
@@ -111,6 +111,7 @@ describe("factsOf", () => {
       "今日星标",
     );
     expect(facts.map((fact) => fact.text)).toEqual(["Python", "2.3万 星标", "2,175 复刻"]);
+    expect(facts[0]?.dot).toBe("#3572a5"); // 语言带上 GitHub 用的颜色
   });
 
   it("已经作为热度显示的数量不再重复", () => {
@@ -128,11 +129,23 @@ describe("factsOf", () => {
   });
 });
 
-describe("flagOf", () => {
-  it("取平台自己打的标记", () => {
-    expect(flagOf(entry({ extra: { label: "沸" } }))).toBe("沸");
-    expect(flagOf(entry({ extra: { important: true } }))).toBe("重要");
-    expect(flagOf(entry({ extra: { label: "  " } }))).toBeNull();
-    expect(flagOf(entry())).toBeNull();
+describe("labelOf", () => {
+  it("取平台自己打的标记，并分出轻重", () => {
+    expect(labelOf({ label: "沸" })).toEqual({ text: "沸", tone: "boil" });
+    expect(labelOf({ label: "热" })).toEqual({ text: "热", tone: "hot" });
+    expect(labelOf({ important: true })).toEqual({ text: "重要", tone: "boil" });
+    expect(labelOf({ reason: "百万播放" })).toEqual({ text: "百万播放", tone: "hot" });
+  });
+
+  it("头条的英文代号换成中文，认不出的代号不显示", () => {
+    expect(labelOf({ label: "refuteRumors" })).toEqual({ text: "辟谣", tone: "info" });
+    expect(labelOf({ label: "new" })).toEqual({ text: "新", tone: "info" });
+    expect(labelOf({ label: "boom" })).toBeNull();
+  });
+
+  it("没有标记", () => {
+    expect(labelOf({ label: "  " })).toBeNull();
+    expect(labelOf({ reason: "" })).toBeNull();
+    expect(labelOf({})).toBeNull();
   });
 });

@@ -6,25 +6,29 @@ import { api, type FeedStatus, type FetchRun } from "@/api/client";
 import { feedsQuery, runsQuery } from "@/api/queries";
 import { CATEGORIES } from "@/lib/board";
 import { formatAgo, formatClock, formatEvery, formatFull, formatUntil } from "@/lib/format";
+import { isLate } from "@/lib/health";
 import { useNow } from "@/lib/hooks";
 import { Button } from "@/ui/Button";
 import { Notice } from "@/ui/Notice";
+import { PlatformIcon } from "@/ui/PlatformIcon";
 import { Skeleton } from "@/ui/Skeleton";
 import { useToast } from "@/ui/Toast";
 
 import styles from "./SourcesPage.module.css";
 
-type Condition = "ok" | "flaky" | "probing" | "tripped" | "off";
+type Condition = "ok" | "stale" | "flaky" | "probing" | "tripped" | "off";
 
-function conditionOf(feed: FeedStatus): Condition {
+function conditionOf(feed: FeedStatus, now: number): Condition {
   if (!feed.enabled) return "off";
   if (feed.breaker_state === "open") return "tripped";
   if (feed.breaker_state === "half_open") return "probing";
-  return feed.consecutive_failures > 0 ? "flaky" : "ok";
+  if (feed.consecutive_failures > 0) return "flaky";
+  return isLate(feed, now) ? "stale" : "ok";
 }
 
 const CONDITION_TEXT: Record<Condition, string> = {
   ok: "正常",
+  stale: "没在更新",
   flaky: "有失败",
   probing: "试探中",
   tripped: "已暂停",
@@ -80,7 +84,7 @@ export function SourcesPage() {
         <>
           <p className={styles.summary}>{summarize(feeds.data, now)}</p>
 
-          <div className={styles.scroller}>
+          <div className={`card ${styles.scroller ?? ""}`}>
             <table className={styles.table}>
               <thead>
                 <tr>
@@ -134,22 +138,27 @@ export function SourcesPage() {
 
 function summarize(feeds: readonly FeedStatus[], now: number): string {
   const troubled = feeds.filter((feed) => {
-    const condition = conditionOf(feed);
+    const condition = conditionOf(feed, now);
     return condition === "tripped" || condition === "probing" || condition === "flaky";
   });
+  const stale = feeds.filter((feed) => conditionOf(feed, now) === "stale");
   const latest = Math.max(
     0,
     ...feeds.map((feed) => (feed.last_success_at ? Date.parse(feed.last_success_at) : 0)),
   );
   const recency = latest > 0 ? `最近一次成功抓取：${formatAgo(latest, now)}。` : "还没有成功抓取过。";
-  if (troubled.length === 0) return `${feeds.length} 个榜单全部正常。${recency}`;
+  if (troubled.length === 0 && stale.length === 0) return `${feeds.length} 个榜单全部正常。${recency}`;
+  if (troubled.length === 0) {
+    const hint = stale.length * 2 > feeds.length ? "采集进程可能没有在运行，" : "";
+    return `${feeds.length} 个榜单都没有出错，但有 ${stale.length} 个超过两个抓取周期没有更新：${hint}在 backend 目录下执行 uv run buzzhive worker 即可恢复。${recency}`;
+  }
   return `${feeds.length} 个榜单里有 ${troubled.length} 个抓取不顺利：${troubled
     .map((feed) => feed.name)
     .join("、")}。${recency}`;
 }
 
 function FeedRow({ feed, now }: { feed: FeedStatus; now: number }) {
-  const condition = conditionOf(feed);
+  const condition = conditionOf(feed, now);
   const notify = useToast();
   const client = useQueryClient();
 
@@ -169,7 +178,7 @@ function FeedRow({ feed, now }: { feed: FeedStatus; now: number }) {
     },
     onSettled: () => {
       // 这次抓取可能改变了榜单、时间线和状况，相关的数据都重新取
-      for (const key of ["feeds", "runs", "wall", "board", "timeline"]) {
+      for (const key of ["feeds", "runs", "wall", "stories", "board", "timeline"]) {
         void client.invalidateQueries({ queryKey: [key] });
       }
     },
@@ -178,7 +187,8 @@ function FeedRow({ feed, now }: { feed: FeedStatus; now: number }) {
   return (
     <tr className={styles.row}>
       <th scope="row" className={styles.name}>
-        <Link to="/feeds/$slug" params={{ slug: feed.slug }} viewTransition>
+        <Link to="/feeds/$slug" params={{ slug: feed.slug }} className={styles.link} viewTransition>
+          <PlatformIcon source={feed.source_slug} name={feed.source_name} size={24} />
           {feed.name}
         </Link>
         {condition !== "ok" && feed.last_error && (

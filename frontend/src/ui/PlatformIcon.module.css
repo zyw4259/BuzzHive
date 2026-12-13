@@ -1,0 +1,74 @@
+/*
+ * 平台图标：一律是同样大小的圆角方块。
+ * 自带底色的图标铺满；只是一个图形的放在白色底板上；不认识的平台是灰底上一个字。
+ */
+.icon {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--s);
+  height: var(--s);
+  overflow: hidden;
+  border-radius: calc(var(--s) * 0.28);
+  transition:
+    filter var(--dur) ease,
+    opacity var(--dur) ease;
+}
+
+/* 一圈极淡的描边盖在图标上面：白底板靠它和白色面板分开，自带底色的图标靠它收住边缘 */
+.icon::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 1px rgb(18 24 38 / 7%);
+  content: "";
+  pointer-events: none;
+}
+
+.icon img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.icon[data-kind="plate"] {
+  background: #fff;
+}
+
+.icon[data-kind="plate"]::after {
+  box-shadow: inset 0 0 0 1px rgb(18 24 38 / 12%);
+}
+
+.icon[data-kind="plate"] img {
+  width: calc(var(--plate) * 100%);
+  height: calc(var(--plate) * 100%);
+  object-fit: contain;
+}
+
+.icon[data-kind="letter"] {
+  background: var(--slate);
+  color: #fff;
+  font-size: calc(var(--s) * 0.5);
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.icon[data-kind="letter"][data-latin="true"] {
+  font-size: calc(var(--s) * 0.56);
+  font-weight: 800;
+}
+
+.icon[data-muted="true"] {
+  filter: grayscale(1);
+  opacity: 0.4;
+}
+
+/* 一排：几个平台的图标并排，中间留一点缝，像仪器上一排并列的指示块 */
+.stack {
+  display: inline-flex;
+  flex: none;
+  gap: 3px;
+}

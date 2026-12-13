@@ -27,7 +27,8 @@
 
 .scroller {
   position: relative; /* 让表格里绝对定位的元素也跟着被裁剪，不会把整个页面撑宽 */
-  margin: 36px -12px 0;
+  margin-top: 28px;
+  padding: 10px 14px 14px;
   overflow-x: auto;
 }
 
@@ -72,7 +73,7 @@
 }
 
 .row:hover {
-  background: var(--wash);
+  background: var(--soft);
 }
 
 .row > :first-child {
@@ -87,7 +88,13 @@
   font-weight: 500;
 }
 
-.name a:hover {
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.link:hover {
   text-decoration: underline;
   text-decoration-thickness: 1.5px;
   text-underline-offset: 4px;
@@ -113,6 +120,7 @@
   font-weight: 500;
 }
 
+.condition[data-condition="stale"],
 .condition[data-condition="flaky"],
 .condition[data-condition="probing"] {
   padding: 1px 8px;

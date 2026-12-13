@@ -1,0 +1,145 @@
+/* 一行：名次 | 标题与说明 | 热度表 */
+.row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 104px;
+  align-items: center;
+  column-gap: 14px;
+  width: 100%;
+  padding: 16px 14px 16px 10px;
+  border-radius: var(--radius-block);
+  text-align: left;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.row:hover {
+  background: var(--soft);
+}
+
+.row > span:first-child {
+  align-self: start;
+  margin-top: 1px;
+}
+
+.body {
+  min-width: 0;
+}
+
+.title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-weight: 500;
+  line-height: 26px;
+  overflow-wrap: anywhere;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin-top: 8px;
+  color: var(--slate);
+  font-size: var(--text-sm);
+  line-height: 22px;
+}
+
+.where {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-right: 2px;
+}
+
+.cross svg {
+  transition: transform var(--dur) var(--ease-out);
+}
+
+.story[data-open="true"] .cross svg {
+  transform: rotate(180deg);
+}
+
+/* ------------------------------------------------------------ 展开：各平台的原标题 */
+
+.more {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows 340ms var(--ease-out);
+}
+
+.story[data-open="true"] .more {
+  grid-template-rows: 1fr;
+}
+
+.clip {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.versions {
+  display: grid;
+  gap: 2px;
+  margin: 0 14px 12px 58px;
+  padding: 6px;
+  border-radius: var(--radius-block);
+  background: var(--soft);
+}
+
+.version {
+  display: grid;
+  grid-template-columns: 22px 120px minmax(0, 1fr) 14px;
+  align-items: center;
+  column-gap: 10px;
+  padding: 9px 10px;
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+  line-height: 20px;
+  transition:
+    background-color var(--dur-fast) ease,
+    box-shadow var(--dur-fast) ease;
+}
+
+.version:hover {
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
+}
+
+.place {
+  overflow: hidden;
+  color: var(--slate);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.original {
+  overflow-wrap: anywhere;
+}
+
+.version > svg {
+  color: var(--faint);
+}
+
+@media (width <= 680px) {
+  .row {
+    grid-template-columns: 26px minmax(0, 1fr) 64px;
+    column-gap: 10px;
+    padding-inline: 6px;
+  }
+
+  .versions {
+    margin-left: 12px;
+  }
+
+  .version {
+    grid-template-columns: 22px minmax(0, 1fr) 14px;
+  }
+
+  .place {
+    display: none;
+  }
+}

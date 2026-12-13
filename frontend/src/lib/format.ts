@@ -29,8 +29,12 @@ export function formatClock(time: number): string {
 
 /** 12月11日 星期五 */
 export function formatDate(time: number): string {
-  const d = new Date(time);
-  return `${d.getMonth() + 1}月${d.getDate()}日 ${WEEKDAYS[d.getDay()] ?? ""}`;
+  return `${formatDay(time)} ${formatWeekday(time)}`;
+}
+
+/** 星期五 */
+export function formatWeekday(time: number): string {
+  return WEEKDAYS[new Date(time).getDay()] ?? "";
 }
 
 /** 12月11日 */

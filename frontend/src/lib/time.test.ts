@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { TimelineData } from "@/api/client";
 
 import {
+  marks,
   buildTimeline,
   fractionToStop,
   fromParam,
@@ -121,3 +122,35 @@ describe("ticks", () => {
     ]);
   });
 });
+
+describe("marks", () => {
+  const day = buildTimeline({
+    since: "2026-12-11T08:00:00Z", // 北京时间 16:00
+    until: "2026-12-12T08:09:00Z", // 第二天 16:09
+    bucket_seconds: 600,
+    buckets: [],
+  });
+  const clock = (time: number) =>
+    new Date(time).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit", hour12: false });
+
+  it("按本地时间对齐：三小时一个落在 0、3、6……点", () => {
+    expect(marks(day, 180).map((mark) => clock(mark.time))).toEqual([
+      "18:00",
+      "21:00",
+      "00:00",
+      "03:00",
+      "06:00",
+      "09:00",
+      "12:00",
+      "15:00",
+    ]);
+  });
+
+  it("起点正好落在整齐的时刻上时也算一个，位置按真实跨度算", () => {
+    const result = marks(day, 360);
+    expect(result.map((mark) => clock(mark.time))).toEqual(["18:00", "00:00", "06:00", "12:00"]);
+    expect(marks(day, 30)[0]?.fraction).toBe(0);
+    expect(result[1]?.fraction).toBeCloseTo((8 * 60) / (24 * 60 + 9));
+  });
+});
+

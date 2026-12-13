@@ -27,9 +27,10 @@ html {
 }
 
 body {
+  position: relative;
   margin: 0;
   min-height: 100dvh;
-  background: var(--paper);
+  background: linear-gradient(#f8f9fa, var(--canvas) 520px);
   color: var(--ink);
   font-family: var(--font-sans);
   font-size: var(--text-md);
@@ -40,12 +41,32 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
+/*
+ * 页头底上的一层微穿孔：小孔按蜂窝交错排列，像仪器面板上的散热孔。
+ * 集中在右上方的时间卡片周围，往下、往左渐渐消失，不压在正文后面。
+ */
+body::before {
+  position: absolute;
+  z-index: -1;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 900px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='20.785'%3E%3Cg fill='%23121826' fill-opacity='.17'%3E%3Ccircle cx='0' cy='0' r='1.15'/%3E%3Ccircle cx='12' cy='0' r='1.15'/%3E%3Ccircle cx='6' cy='10.392' r='1.15'/%3E%3Ccircle cx='0' cy='20.785' r='1.15'/%3E%3Ccircle cx='12' cy='20.785' r='1.15'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: radial-gradient(ellipse 85% 100% at 72% 0%, #000 0%, rgb(0 0 0 / 62%) 42%, transparent 82%);
+  content: "";
+  pointer-events: none;
+}
+
 h1,
 h2,
 h3,
+h4,
 p,
 ol,
 ul,
+dl,
+dd,
 figure {
   margin: 0;
 }
@@ -113,6 +134,13 @@ svg {
   max-width: var(--page-max);
   margin-inline: auto;
   padding-inline: var(--page-pad);
+}
+
+/* 卡片：浅灰底上的一块白，一块内容一张 */
+.card {
+  border-radius: var(--radius-card);
+  background: var(--paper);
+  box-shadow: var(--shadow-card);
 }
 
 /* 页面之间切换：新旧页面交叠淡入淡出，不位移 */

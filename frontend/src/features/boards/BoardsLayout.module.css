@@ -1,0 +1,119 @@
+/* ------------------------------------------------------------ 页头：标题与领域，右边是时间卡片 */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--timecard);
+  align-items: end;
+  gap: 32px;
+  padding-block: 40px 26px;
+}
+
+.heading {
+  min-width: 0;
+}
+
+.title {
+  font-size: var(--text-2xl);
+  font-weight: 680;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+}
+
+.sub {
+  min-height: 1.6em;
+  margin-top: 10px;
+  color: var(--slate);
+  font-size: var(--text-md);
+}
+
+.sub b {
+  color: var(--ink);
+  font-stretch: 86%;
+  font-weight: 700;
+}
+
+.sub .amber {
+  color: var(--amber);
+}
+
+/* ------------------------------------------------------------ 主体：中间一张卡片，右边一栏 */
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) var(--rail);
+  align-items: start;
+  gap: 24px;
+}
+
+.board {
+  min-width: 0;
+  padding: 6px 10px 12px;
+}
+
+/* 回看时主榜顶上的横幅。往下翻长列表时它吸在顶栏下面，随时知道在看哪个时刻 */
+.travel {
+  position: sticky;
+  z-index: 5;
+  top: calc(var(--topbar) + 8px);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 4px 10px;
+  padding: 9px 9px 9px 14px;
+  border-radius: 12px;
+  background: var(--honey-soft);
+  box-shadow: 0 6px 16px -12px rgb(143 82 0 / 45%);
+  color: var(--amber);
+  font-size: var(--text-sm);
+  animation: drop 260ms var(--ease-out);
+}
+
+.travel p {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+}
+
+.travel b {
+  font-weight: 650;
+}
+
+.ago {
+  color: var(--slate);
+}
+
+.travel button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border-radius: 9px;
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.travel button:hover {
+  background: var(--ink-hover);
+}
+
+@keyframes drop {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (width <= 900px) {
+  .hero,
+  .grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (width <= 680px) {
+  .hero {
+    padding-top: 22px;
+  }
+}

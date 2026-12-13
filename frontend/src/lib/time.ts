@@ -99,6 +99,33 @@ export interface Tick {
   label: string;
 }
 
+export interface Mark {
+  fraction: number;
+  time: number;
+}
+
+/**
+ * 时间线上落在整齐时刻的位置：每 stepMinutes 分钟一个，按本地时间对齐。
+ * 30 分钟落在整点和半点，180 分钟落在 0、3、6……点，1440 分钟落在零点。
+ */
+export function marks(timeline: Timeline, stepMinutes: number): Mark[] {
+  const span = timeline.until - timeline.since;
+  if (span <= 0 || stepMinutes <= 0) return [];
+  const midnight = new Date(timeline.since);
+  midnight.setHours(0, 0, 0, 0);
+  const result: Mark[] = [];
+  let k = Math.ceil((timeline.since - midnight.getTime()) / (stepMinutes * 60_000) - 1e-9);
+  for (;;) {
+    const cursor = new Date(midnight);
+    cursor.setMinutes(k * stepMinutes);
+    const time = cursor.getTime();
+    if (time > timeline.until) break;
+    if (time >= timeline.since) result.push({ fraction: (time - timeline.since) / span, time });
+    k += 1;
+  }
+  return result;
+}
+
 /** 时间线下方的刻度：落在整点（或零点）上，数量随跨度调整。 */
 export function ticks(timeline: Timeline): Tick[] {
   const span = timeline.until - timeline.since;

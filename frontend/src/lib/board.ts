@@ -11,7 +11,10 @@ export type Movement =
   | { kind: "same" };
 
 /** 没有上一份快照可比时返回 null：这时不能说谁是「新上榜」的。 */
-export function movementOf(entry: Entry, board: Board): Movement | null {
+export function movementOf(
+  entry: Pick<Entry, "rank" | "previous_rank">,
+  board: Pick<Board, "previous_captured_at">,
+): Movement | null {
   if (board.previous_captured_at === null || entry.rank === null) return null;
   if (entry.previous_rank === null) return { kind: "new" };
   const change = entry.previous_rank - entry.rank;
@@ -44,11 +47,39 @@ export function heatRatio(entry: Entry, peak: number): number {
   return Math.min(Math.max(entry.heat / peak, 0), 1);
 }
 
-/** 平台自己给条目打的标记（微博的「沸」「爆」、快讯的「重要」）。 */
-export function flagOf(entry: Entry): string | null {
-  const { label, important } = entry.extra;
-  if (typeof label === "string" && label.trim() !== "") return label.trim();
-  if (important === true) return "重要";
+export interface Label {
+  text: string;
+  /** boil：沸、爆、重要；hot：热、推荐理由；info：新、辟谣这类说明性的 */
+  tone: "boil" | "hot" | "info";
+}
+
+const LABELS: Record<string, Label> = {
+  沸: { text: "沸", tone: "boil" },
+  爆: { text: "爆", tone: "boil" },
+  热: { text: "热", tone: "hot" },
+  hot: { text: "热", tone: "hot" },
+  新: { text: "新", tone: "info" },
+  new: { text: "新", tone: "info" },
+  refuteRumors: { text: "辟谣", tone: "info" },
+  recentProgress: { text: "进展", tone: "info" },
+  interpretation: { text: "解读", tone: "info" },
+};
+
+/**
+ * 平台自己给条目打的标记：微博、百度的「沸」「热」「新」，头条的「辟谣」，
+ * B 站的推荐理由（「百万播放」），快讯的「重要」。没有就返回 null。
+ */
+export function labelOf(extra: Readonly<Record<string, unknown>>): Label | null {
+  const { label, reason, important } = extra;
+  if (important === true) return { text: "重要", tone: "boil" };
+  if (typeof label === "string") {
+    const key = label.trim();
+    const known = LABELS[key];
+    if (known) return known;
+    // 认不出的英文代号不显示，免得把平台的内部代号露给读者
+    if (key !== "" && !/^[A-Za-z]/.test(key)) return { text: key, tone: "info" };
+  }
+  if (typeof reason === "string" && reason.trim() !== "") return { text: reason.trim(), tone: "hot" };
   return null;
 }
 
@@ -56,7 +87,33 @@ export interface Fact {
   key: string;
   text: string;
   href?: string;
+  /** 编程语言的颜色（与 GitHub 页面上的一致） */
+  dot?: string;
 }
+
+const LANGUAGE_COLORS: Record<string, string> = {
+  Python: "#3572a5",
+  TypeScript: "#3178c6",
+  JavaScript: "#f1e05a",
+  Rust: "#dea584",
+  "C++": "#f34b7d",
+  C: "#555555",
+  "C#": "#178600",
+  Go: "#00add8",
+  Java: "#b07219",
+  Kotlin: "#a97bff",
+  Swift: "#f05138",
+  Lua: "#000080",
+  CSS: "#663399",
+  HTML: "#e34c26",
+  Shell: "#89e051",
+  Vue: "#41b883",
+  Dart: "#00b4ab",
+  PHP: "#4f5d95",
+  Ruby: "#701516",
+  Zig: "#ec915c",
+  "Jupyter Notebook": "#da5b0b",
+};
 
 const COUNTED: readonly [key: string, unit: string][] = [
   ["stars", "星标"],
@@ -70,7 +127,8 @@ const COUNTED: readonly [key: string, unit: string][] = [
   ["replies", "回复"],
 ];
 
-const NAMED = ["language", "node", "category", "reason"] as const;
+// reason（B 站的推荐理由）已经作为标记显示在标题后面，这里不再重复
+const NAMED = ["language", "node", "category"] as const;
 
 /**
  * 条目下面那一行补充信息。各平台给的字段不一样，这里把认识的挑出来，
@@ -82,7 +140,10 @@ export function factsOf(entry: Entry, heatLabel: string | null): Fact[] {
 
   for (const key of NAMED) {
     const value = extra[key];
-    if (typeof value === "string" && value.trim() !== "") facts.push({ key, text: value.trim() });
+    if (typeof value !== "string" || value.trim() === "") continue;
+    const text = value.trim();
+    const dot = key === "language" ? (LANGUAGE_COLORS[text] ?? "var(--haze)") : undefined;
+    facts.push(dot ? { key, text, dot } : { key, text });
   }
 
   for (const [key, unit] of COUNTED) {

@@ -32,7 +32,7 @@
 }
 
 .dialog::backdrop {
-  background: rgb(27 37 64 / 26%);
+  background: rgb(18 24 38 / 26%);
   transition:
     background-color 200ms ease,
     overlay 200ms allow-discrete,
@@ -41,7 +41,7 @@
 
 @starting-style {
   .dialog[open]::backdrop {
-    background: rgb(27 37 64 / 0%);
+    background: rgb(18 24 38 / 0%);
   }
 }
 

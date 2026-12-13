@@ -1,0 +1,93 @@
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 4px;
+  padding: 12px 10px 12px 6px;
+  box-shadow: 0 1px 0 var(--line);
+}
+
+/* 右边的一组：解读这张榜、热度怎么算 */
+.tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.list {
+  transition: opacity var(--dur) ease;
+}
+
+/* 新的时刻还没取到时，旧内容先留着，超过 0.2 秒才变淡，避免每次都闪一下 */
+.list[data-stale="true"] {
+  opacity: 0.55;
+  transition-delay: 200ms;
+}
+
+/* 行与行之间一条细线，从标题左边开始；悬停的那一行和它下一行的线隐去 */
+.item {
+  position: relative;
+}
+
+.item + .item::before {
+  position: absolute;
+  top: 0;
+  right: 6px;
+  left: 6px;
+  height: 1px;
+  background: var(--line);
+  content: "";
+  transition: opacity var(--dur-fast) ease;
+}
+
+.item:hover::before,
+.item:hover + .item::before {
+  opacity: 0;
+}
+
+.more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: calc(100% - 8px);
+  height: 46px;
+  margin: 8px 4px 0;
+  border-radius: 12px;
+  background: var(--soft);
+  color: var(--ink);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.more span {
+  color: var(--faint);
+  font-weight: 500;
+}
+
+.more:hover {
+  background: var(--wash-strong);
+}
+
+.skeleton {
+  display: grid;
+  gap: 4px;
+  padding: 0 14px 10px 16px;
+}
+
+.ghost {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr) 92px;
+  align-items: start;
+  gap: 16px;
+  padding: 15px 0;
+}
+
+.ghost > div {
+  display: grid;
+  gap: 10px;
+}
+
+

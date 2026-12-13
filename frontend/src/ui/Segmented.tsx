@@ -8,7 +8,9 @@ interface SegmentedProps<T extends string> {
   options: readonly { value: T; label: string }[];
   value: T;
   onChange: (value: T) => void;
-  size?: "sm" | "md";
+  size?: "xs" | "sm" | "md";
+  /** track：浅灰底槽里一块白色滑块；plain：没有底槽，选中的那项是一块浅灰的底 */
+  variant?: "track" | "plain";
 }
 
 /**
@@ -23,6 +25,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   size = "md",
+  variant = "track",
 }: SegmentedProps<T>) {
   const name = useId();
   const index = Math.max(
@@ -34,7 +37,7 @@ export function Segmented<T extends string>({
     <div
       role="radiogroup"
       aria-label={label}
-      className={`${styles.segmented ?? ""} ${styles[size] ?? ""}`}
+      className={`${styles.segmented ?? ""} ${styles[size] ?? ""} ${styles[variant] ?? ""}`}
       style={{ "--count": options.length, "--index": index } as CSSProperties}
     >
       <span className={styles.thumb} aria-hidden="true" />

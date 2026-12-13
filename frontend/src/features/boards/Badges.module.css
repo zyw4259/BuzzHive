@@ -1,0 +1,91 @@
+/* 名次：等宽的两位数，靠右对齐 */
+.rank {
+  display: flex;
+  flex: none;
+  justify-content: flex-end;
+  color: var(--faint);
+  font-size: 18px;
+  font-stretch: 78%;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  line-height: 24px;
+}
+
+.rank[data-top="true"] {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* 快讯没有名次，用发布时间占名次的位置 */
+.time {
+  font-size: var(--text-sm);
+  font-stretch: 90%;
+  font-weight: 650;
+}
+
+/* 平台自己打的标记 */
+.label {
+  display: inline-block;
+  margin-left: 8px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: var(--honey-soft);
+  color: var(--amber);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 19px;
+  vertical-align: 2px;
+  white-space: nowrap;
+}
+
+.label[data-tone="boil"] {
+  background: var(--boil-soft);
+  color: var(--boil);
+}
+
+.label[data-tone="info"] {
+  background: #f1f2f5;
+  color: var(--slate);
+}
+
+/* 小标签：位次变化、几个平台、数字 */
+.pill {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: var(--radius-sm);
+  background: #f1f2f5;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  transition: background-color var(--dur-fast) ease;
+}
+
+.pill[data-kind="new"],
+.pill[data-kind="up"],
+.pill[data-kind="cross"] {
+  background: var(--honey-soft);
+  color: var(--amber);
+}
+
+.pill[data-kind="down"] {
+  color: var(--faint);
+}
+
+/* 所在的行悬停时底色变成浅灰：行里本来是浅灰的标签深一档，层次不乱 */
+:where([data-surface]:hover) .pill:not([data-kind="new"], [data-kind="up"], [data-kind="cross"]) {
+  background: #e9ebef;
+}
+
+/* 编程语言前的色点 */
+.dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c);
+}

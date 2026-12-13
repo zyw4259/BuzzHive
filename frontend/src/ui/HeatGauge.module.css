@@ -1,0 +1,72 @@
+.gauge {
+  display: grid;
+  flex: none;
+  justify-items: end;
+  gap: 6px;
+}
+
+.gauge b {
+  color: var(--ink);
+  font-size: var(--text-lg);
+  font-stretch: 80%;
+  font-weight: 720;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.scale {
+  position: relative;
+  width: 92px;
+  height: 12px;
+}
+
+/* 五根刻度：0、25、50、75、100 */
+.ticks {
+  position: absolute;
+  inset: 2px 0 6px;
+  border-right: 1px solid var(--tick);
+  background: linear-gradient(90deg, var(--tick) 1px, transparent 1px) 0 100% / 25% 100% repeat-x;
+}
+
+.track,
+.fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  height: 3px;
+  border-radius: 2px;
+}
+
+.track {
+  right: 0;
+  background: #e9ebef;
+}
+
+.fill {
+  width: calc(var(--v) * 100%);
+  background: linear-gradient(90deg, #f7c65a, var(--honey) 60%, var(--honey-deep));
+  transition: width var(--dur-slow) var(--ease-out);
+}
+
+/* 末端的指针 */
+.fill::after {
+  position: absolute;
+  right: -0.5px;
+  bottom: -2px;
+  width: 1px;
+  height: 12px;
+  background: var(--ink);
+  content: "";
+}
+
+@starting-style {
+  .fill {
+    width: 0;
+  }
+}
+
+@media (width <= 680px) {
+  .scale {
+    width: 60px;
+  }
+}

@@ -1,32 +1,53 @@
 /*
  * 设计令牌。只有浅色一套。
  *
+ * 风格是「仪表」：把 BuzzHive 当成一台监测热度的精密仪器。精密感来自刻度、等宽数字、指示灯和对齐，
+ * 不来自立体效果。面板是白色的，阴影很淡；只有时钟的读数窗是凹进去的，因为它是一块屏幕。
+ * 页头的底上铺一层蜂窝排列的微穿孔，像仪器面板上的散热孔，往下渐渐消失。
+ *
  * 颜色的分工：
- *   墨蓝（ink）  文字与需要被看见的控件
- *   蜜色（honey）只表示「热」：热度条、新上榜、被选中的时刻
+ *   墨色（ink）  文字与需要被看见的控件
+ *   蜜色（honey）只表示「热」，也当指示灯用：现在、热度的读数、新上榜、上升、选中的领域
+ *   橙红（boil） 平台自己标的「沸」「爆」「重要」
  *   朱红（danger）只表示「出了问题」
- * 除此之外页面上没有别的颜色，所以蜜色和朱红一出现就有含义。
+ *   平台色       只出现在平台图标里，用来一眼认出是哪个平台
+ * 除此之外页面上没有别的颜色，所以这几种颜色一出现就有含义。
  */
 
 :root {
   color-scheme: light;
 
   /* 底色与分隔 */
-  --paper: #ffffff;
-  --wash: #f4f5f9; /* 悬停、输入框、分段控件的底 */
-  --wash-strong: #eaecf3; /* 按下 */
-  --mist: #e4e7ee; /* 细线 */
-  --haze: #c6ccd9; /* 时间线上的柱子、占位图形 */
+  --canvas: #f3f4f6; /* 页面底色 */
+  --paper: #ffffff; /* 面板、浮层 */
+  --soft: #f6f7f9; /* 面板里再嵌一层 */
+  --wash: #eff0f3; /* 输入框、分段控件的底 */
+  --wash-strong: #e7e9ee; /* 按下 */
+  --line: #eceef2; /* 面板里的分隔线 */
+  --mist: #e3e6eb; /* 细线 */
+  --haze: #c9ced7; /* 时间线上的柱子、占位图形 */
+
+  /* 读数窗：凹进去的一块屏幕，没亮的蜂窝格是浅灰的 */
+  --display: #eceef1;
+  --cell-off: #dde0e6;
+  /* 熄灭的指示灯、刻度线 */
+  --lamp-off: #d3d7de;
+  --tick: #c3c8d1;
 
   /* 文字 */
-  --ink: #1b2540;
-  --slate: #5f6880;
-  --faint: #8d94a6; /* 只用于刻度、占位这类不承载必要信息的文字 */
+  --ink: #121826;
+  --ink-hover: #262f42; /* 墨色按钮悬停 */
+  --ink-soft: #2a3344; /* 长文里的导语、次一级的正文：比墨色浅一档，仍然好读 */
+  --slate: #5b6474;
+  --faint: #8a91a0; /* 只用于刻度、占位这类不承载必要信息的文字 */
 
   /* 语义色 */
-  --honey: #f6b73c;
-  --honey-soft: #fdefcf; /* 蜜色在白底上约四分之一浓度 */
-  --amber: #a85f00; /* 蜜色系里能当文字用的深色 */
+  --honey: #f2a516;
+  --honey-deep: #dc8a05; /* 热度读数的末端 */
+  --honey-soft: #fdf1d6; /* 蜜色在白底上约四分之一浓度 */
+  --amber: #8f5200; /* 蜜色系里能当文字用的深色 */
+  --boil: #c2410c;
+  --boil-soft: #fdeee6;
   --danger: #c2392b;
   --danger-soft: #fbecea;
 
@@ -42,20 +63,26 @@
   --text-md: 0.875rem; /* 14 */
   --text-lg: 1rem; /* 16 */
   --text-xl: 1.3125rem; /* 21 */
-  --text-2xl: clamp(1.75rem, 1.3rem + 1.6vw, 2.25rem); /* 28–36 */
-  --text-display: clamp(3.5rem, 2.2rem + 5.6vw, 5.5rem); /* 56–88 */
+  --text-2xl: clamp(1.625rem, 1.25rem + 1.1vw, 2.0625rem); /* 26–33 */
 
-  /* 圆角按层级取值，不是一个值用到底 */
+  /* 圆角按层级取值：面板 18，面板里的块 13，输入框与按钮 10，徽章 6 */
   --radius-xs: 3px; /* 热度条、键帽 */
-  --radius-sm: 6px; /* 列表行、小按钮 */
-  --radius-md: 10px; /* 输入框、分段控件 */
+  --radius-sm: 6px; /* 小徽章 */
+  --radius-md: 10px; /* 输入框、按钮、分段控件 */
+  --radius-block: 13px; /* 面板里的块、列表行 */
   --radius-lg: 18px; /* 浮层 */
+  --radius-card: 18px; /* 页面上的面板 */
 
-  /* 阴影只给浮在页面之上的东西，用墨蓝调色 */
+  /* 阴影都用墨色调：面板贴着页面，浮层浮在页面之上 */
+  --shadow-card:
+    0 0 0 1px rgb(18 24 38 / 5%), 0 1px 2px rgb(18 24 38 / 4%),
+    0 18px 40px -26px rgb(18 24 38 / 30%);
   --shadow-float:
-    0 0 0 1px rgb(27 37 64 / 6%), 0 2px 6px rgb(27 37 64 / 6%),
-    0 16px 40px -8px rgb(27 37 64 / 18%), 0 32px 80px -24px rgb(27 37 64 / 22%);
-  --shadow-raised: 0 0 0 1px rgb(27 37 64 / 5%), 0 1px 2px rgb(27 37 64 / 10%);
+    0 0 0 1px rgb(18 24 38 / 6%), 0 2px 6px rgb(18 24 38 / 6%),
+    0 16px 40px -8px rgb(18 24 38 / 18%), 0 32px 80px -24px rgb(18 24 38 / 22%);
+  --shadow-raised: 0 0 0 1px rgb(18 24 38 / 5%), 0 1px 2px rgb(18 24 38 / 10%);
+  /* 读数窗凹进去 */
+  --shadow-recess: inset 0 1px 2px rgb(18 24 38 / 11%), inset 0 0 0 1px rgb(18 24 38 / 5%);
 
   /* 动效 */
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
@@ -64,7 +91,17 @@
   --dur: 240ms;
   --dur-slow: 480ms;
 
-  /* 版心 */
-  --page-max: 1360px;
-  --page-pad: clamp(20px, 4.2vw, 64px);
+  /* 版心：内容最宽 1320，两边留白随窗口收放 */
+  --page-max: 1400px;
+  --page-pad: clamp(16px, 3vw, 40px);
+  --rail: 344px; /* 右栏宽度 */
+  --timecard: 384px; /* 页头右边时间卡片的宽度 */
+  --topbar: 62px;
+}
+
+@media (width <= 1180px) {
+  :root {
+    --rail: 300px;
+    --timecard: 350px;
+  }
 }

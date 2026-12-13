@@ -2,9 +2,422 @@
   "openapi": "3.1.0",
   "info": {
     "title": "BuzzHive",
-    "version": "0.2.0"
+    "version": "0.3.0"
   },
   "paths": {
+    "/api/v1/editorial": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "解读功能的现状：用的哪个模型、有哪些范围可选、今天是哪一期",
+        "operationId": "get_editorial_api_v1_editorial_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditorialOut"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/shelf": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "报架：某个范围最近的各期，哪些有数据、哪些已有解读",
+        "operationId": "get_shelf_api_v1_editions_shelf_get",
+        "parameters": [
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "范围：all、category:tech、source:weibo",
+              "default": "all",
+              "title": "Scope"
+            },
+            "description": "范围：all、category:tech、source:weibo"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ShelfOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "最近发表的解读",
+        "operationId": "list_editions_api_v1_editions_get",
+        "parameters": [
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 50,
+              "minimum": 1,
+              "default": 12,
+              "title": "Limit"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/EditionBriefOut"
+                  },
+                  "title": "Response List Editions Api V1 Editions Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "生成一版解读。立刻返回，生成在后台进行；同一期已在生成时返回那一版",
+        "operationId": "request_edition_api_v1_editions_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EditionRequestIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "202": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/{edition_id}/report.pdf": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "这一版排好的 PDF 报告。默认在浏览器里打开，加 download=1 存成文件",
+        "operationId": "edition_report_api_v1_editions__edition_id__report_pdf_get",
+        "parameters": [
+          {
+            "name": "edition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Edition Id"
+            }
+          },
+          {
+            "name": "download",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "存成文件，而不是在浏览器里打开",
+              "default": false,
+              "title": "Download"
+            },
+            "description": "存成文件，而不是在浏览器里打开"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/pdf": {}
+            }
+          },
+          "404": {
+            "description": "没有这份报告"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/{edition_id}/cover.png": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "报告第一页的预览图",
+        "operationId": "edition_cover_api_v1_editions__edition_id__cover_png_get",
+        "parameters": [
+          {
+            "name": "edition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Edition Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "image/png": {}
+            }
+          },
+          "404": {
+            "description": "没有这份报告"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/{edition_id}/events": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "生成进度（SSE）。每条 progress 消息是一个 ProgressOut；结束时发一条 done",
+        "operationId": "edition_events_api_v1_editions__edition_id__events_get",
+        "parameters": [
+          {
+            "name": "edition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Edition Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "text/event-stream": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/{kind}/{period}": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "某一期的解读。默认取最新的一版；这一期还没有生成过时返回 404",
+        "operationId": "get_edition_of_api_v1_editions__kind___period__get",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/EditionKind"
+            }
+          },
+          {
+            "name": "period",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Period"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "description": "范围：all、category:tech、source:weibo",
+              "default": "all",
+              "title": "Scope"
+            },
+            "description": "范围：all、category:tech、source:weibo"
+          },
+          {
+            "name": "revision",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "第几版；不给即最新",
+              "title": "Revision"
+            },
+            "description": "第几版；不给即最新"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/editions/{edition_id}": {
+      "get": {
+        "tags": [
+          "解读"
+        ],
+        "summary": "按 ID 取一版解读",
+        "operationId": "get_edition_api_v1_editions__edition_id__get",
+        "parameters": [
+          {
+            "name": "edition_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "title": "Edition Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EditionOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/healthz": {
       "get": {
         "tags": [
@@ -35,7 +448,7 @@
         "tags": [
           "热榜"
         ],
-        "summary": "全部榜单的前几条；带 at 参数即时光机",
+        "summary": "各平台全站榜的前几条；带 at 参数即时光机",
         "operationId": "get_wall_api_v1_wall_get",
         "parameters": [
           {
@@ -77,6 +490,76 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/WallOut"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/stories": {
+      "get": {
+        "tags": [
+          "热榜"
+        ],
+        "summary": "各平台合成的一条主榜：同一件事只出现一次，按跨平台热度排序；带 at 参数即时光机",
+        "operationId": "list_stories_api_v1_stories_get",
+        "parameters": [
+          {
+            "name": "category",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "只看这个领域：general、tech 或 finance；不给即全部",
+              "title": "Category"
+            },
+            "description": "只看这个领域：general、tech 或 finance；不给即全部"
+          },
+          {
+            "name": "at",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "回看的时刻（ISO 8601，带时区）；不给即当前",
+              "title": "At"
+            },
+            "description": "回看的时刻（ISO 8601，带时区）；不给即当前"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StoriesOut"
                 }
               }
             }
@@ -434,6 +917,125 @@
   },
   "components": {
     "schemas": {
+      "AppearanceOut": {
+        "properties": {
+          "source_slug": {
+            "type": "string",
+            "title": "Source Slug"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "feed_slug": {
+            "type": "string",
+            "title": "Feed Slug"
+          },
+          "feed_name": {
+            "type": "string",
+            "title": "Feed Name"
+          },
+          "feed_kind": {
+            "type": "string",
+            "title": "Feed Kind"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "excerpt": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Excerpt"
+          },
+          "best_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Best Rank"
+          },
+          "hours": {
+            "type": "number",
+            "title": "Hours"
+          },
+          "label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Label"
+          },
+          "heat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat"
+          },
+          "heat_label": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_slug",
+          "source_name",
+          "feed_slug",
+          "feed_name",
+          "feed_kind",
+          "category",
+          "item_id",
+          "title",
+          "url",
+          "excerpt",
+          "best_rank",
+          "hours",
+          "label",
+          "heat",
+          "heat_label"
+        ],
+        "title": "AppearanceOut"
+      },
       "BoardEntryOut": {
         "properties": {
           "item_id": {
@@ -614,6 +1216,468 @@
         ],
         "title": "BoardOut"
       },
+      "ContentOut": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "title": "Headline"
+          },
+          "lead": {
+            "type": "string",
+            "title": "Lead"
+          },
+          "highlights": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Highlights"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/SectionOut"
+            },
+            "type": "array",
+            "title": "Sections"
+          },
+          "watch": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Watch"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "headline",
+          "lead",
+          "highlights",
+          "sections",
+          "watch",
+          "refs"
+        ],
+        "title": "ContentOut"
+      },
+      "EditionBriefOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "scope_key": {
+            "type": "string",
+            "title": "Scope Key"
+          },
+          "scope_label": {
+            "type": "string",
+            "title": "Scope Label"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EditionKind"
+          },
+          "period_key": {
+            "type": "string",
+            "title": "Period Key"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "final": {
+            "type": "boolean",
+            "title": "Final"
+          },
+          "headline": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Headline"
+          },
+          "lead": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Lead"
+          },
+          "writer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope_key",
+          "scope_label",
+          "kind",
+          "period_key",
+          "revision",
+          "status",
+          "final",
+          "headline",
+          "lead",
+          "writer",
+          "model",
+          "report",
+          "requested_at",
+          "finished_at"
+        ],
+        "title": "EditionBriefOut"
+      },
+      "EditionKind": {
+        "type": "string",
+        "enum": [
+          "daily",
+          "weekly"
+        ],
+        "title": "EditionKind"
+      },
+      "EditionOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "scope_key": {
+            "type": "string",
+            "title": "Scope Key"
+          },
+          "scope_label": {
+            "type": "string",
+            "title": "Scope Label"
+          },
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "revision": {
+            "type": "integer",
+            "title": "Revision"
+          },
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "final": {
+            "type": "boolean",
+            "title": "Final"
+          },
+          "cutoff": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cutoff"
+          },
+          "requested_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Requested At"
+          },
+          "started_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Started At"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
+          "writer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Writer"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "prompt_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Prompt Version"
+          },
+          "usage": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/UsageOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "notes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Notes"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "report": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ReportOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ContentOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "materials": {
+            "items": {
+              "$ref": "#/components/schemas/MaterialOut"
+            },
+            "type": "array",
+            "title": "Materials"
+          },
+          "stats": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StatsOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "progress": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ProgressOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "revisions": {
+            "items": {
+              "$ref": "#/components/schemas/EditionBriefOut"
+            },
+            "type": "array",
+            "title": "Revisions"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "scope_key",
+          "scope_label",
+          "period",
+          "revision",
+          "status",
+          "final",
+          "cutoff",
+          "requested_at",
+          "started_at",
+          "finished_at",
+          "writer",
+          "model",
+          "prompt_version",
+          "usage",
+          "notes",
+          "error",
+          "report",
+          "content",
+          "materials",
+          "stats",
+          "progress",
+          "revisions"
+        ],
+        "title": "EditionOut"
+      },
+      "EditionRequestIn": {
+        "properties": {
+          "scope": {
+            "type": "string",
+            "title": "Scope",
+            "default": "all"
+          },
+          "kind": {
+            "$ref": "#/components/schemas/EditionKind"
+          },
+          "period": {
+            "type": "string",
+            "title": "Period"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "period"
+        ],
+        "title": "EditionRequestIn"
+      },
+      "EditorialOut": {
+        "properties": {
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model"
+          },
+          "timezone": {
+            "type": "string",
+            "title": "Timezone"
+          },
+          "today": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "this_week": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "scopes": {
+            "items": {
+              "$ref": "#/components/schemas/ScopeOut"
+            },
+            "type": "array",
+            "title": "Scopes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "model",
+          "timezone",
+          "today",
+          "this_week",
+          "scopes"
+        ],
+        "title": "EditorialOut"
+      },
       "FeedOut": {
         "properties": {
           "slug": {
@@ -635,6 +1699,17 @@
           "category": {
             "type": "string",
             "title": "Category"
+          },
+          "section": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Section"
           },
           "kind": {
             "type": "string",
@@ -704,6 +1779,7 @@
           "source_slug",
           "source_name",
           "category",
+          "section",
           "kind",
           "enabled",
           "interval_sec",
@@ -876,6 +1952,362 @@
         "type": "object",
         "title": "HTTPValidationError"
       },
+      "MaterialOut": {
+        "properties": {
+          "ref": {
+            "type": "string",
+            "title": "Ref"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "heat": {
+            "type": "integer",
+            "title": "Heat"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "hours": {
+            "type": "number",
+            "title": "Hours"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "appearances": {
+            "items": {
+              "$ref": "#/components/schemas/AppearanceOut"
+            },
+            "type": "array",
+            "title": "Appearances"
+          }
+        },
+        "type": "object",
+        "required": [
+          "ref",
+          "title",
+          "heat",
+          "sources",
+          "hours",
+          "first_seen_at",
+          "last_seen_at",
+          "appearances"
+        ],
+        "title": "MaterialOut"
+      },
+      "PeriodOut": {
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/EditionKind"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "first_day": {
+            "type": "string",
+            "format": "date",
+            "title": "First Day"
+          },
+          "last_day": {
+            "type": "string",
+            "format": "date",
+            "title": "Last Day"
+          },
+          "start": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date-time",
+            "title": "End"
+          }
+        },
+        "type": "object",
+        "required": [
+          "kind",
+          "key",
+          "label",
+          "first_day",
+          "last_day",
+          "start",
+          "end"
+        ],
+        "title": "PeriodOut"
+      },
+      "PreviewOut": {
+        "properties": {
+          "headline": {
+            "type": "string",
+            "title": "Headline",
+            "default": ""
+          },
+          "lead": {
+            "type": "string",
+            "title": "Lead",
+            "default": ""
+          },
+          "highlights": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Highlights",
+            "default": []
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/PreviewSectionOut"
+            },
+            "type": "array",
+            "title": "Sections",
+            "default": []
+          },
+          "watch": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Watch",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "PreviewOut",
+        "description": "模型写到一半的稿件。没写到的部分是空的。"
+      },
+      "PreviewSectionOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title",
+            "default": ""
+          },
+          "kicker": {
+            "type": "string",
+            "title": "Kicker",
+            "default": ""
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paragraphs",
+            "default": []
+          }
+        },
+        "type": "object",
+        "title": "PreviewSectionOut"
+      },
+      "ProgressOut": {
+        "properties": {
+          "status": {
+            "type": "string",
+            "title": "Status"
+          },
+          "stage": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Stage"
+          },
+          "seq": {
+            "type": "integer",
+            "title": "Seq"
+          },
+          "steps": {
+            "additionalProperties": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "object",
+            "title": "Steps"
+          },
+          "preview": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PreviewOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "elapsed_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Elapsed Ms"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "status",
+          "stage",
+          "seq",
+          "steps",
+          "preview",
+          "note",
+          "elapsed_ms",
+          "error"
+        ],
+        "title": "ProgressOut",
+        "description": "生成进度。SSE 推送的每条消息也是这个结构。"
+      },
+      "ReportOut": {
+        "properties": {
+          "pages": {
+            "type": "integer",
+            "title": "Pages"
+          },
+          "size": {
+            "type": "integer",
+            "title": "Size"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "download_url": {
+            "type": "string",
+            "title": "Download Url"
+          },
+          "cover_url": {
+            "type": "string",
+            "title": "Cover Url"
+          }
+        },
+        "type": "object",
+        "required": [
+          "pages",
+          "size",
+          "url",
+          "download_url",
+          "cover_url"
+        ],
+        "title": "ReportOut",
+        "description": "排好的 PDF 报告。地址是相对路径，直接拿去当链接用。"
+      },
+      "RhythmPointOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "stories": {
+            "type": "integer",
+            "title": "Stories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "stories"
+        ],
+        "title": "RhythmPointOut"
+      },
+      "ScopeOut": {
+        "properties": {
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "kind": {
+            "type": "string",
+            "title": "Kind"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Value"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          }
+        },
+        "type": "object",
+        "required": [
+          "key",
+          "kind",
+          "value",
+          "label",
+          "category",
+          "sources"
+        ],
+        "title": "ScopeOut"
+      },
       "SearchHitOut": {
         "properties": {
           "item_id": {
@@ -956,6 +2388,396 @@
         ],
         "title": "SearchHitOut"
       },
+      "SectionOut": {
+        "properties": {
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "kicker": {
+            "type": "string",
+            "title": "Kicker"
+          },
+          "paragraphs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Paragraphs"
+          },
+          "refs": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refs"
+          }
+        },
+        "type": "object",
+        "required": [
+          "title",
+          "kicker",
+          "paragraphs",
+          "refs"
+        ],
+        "title": "SectionOut"
+      },
+      "ShelfOut": {
+        "properties": {
+          "scope": {
+            "$ref": "#/components/schemas/ScopeOut"
+          },
+          "daily": {
+            "items": {
+              "$ref": "#/components/schemas/SlotOut"
+            },
+            "type": "array",
+            "title": "Daily"
+          },
+          "weekly": {
+            "items": {
+              "$ref": "#/components/schemas/SlotOut"
+            },
+            "type": "array",
+            "title": "Weekly"
+          }
+        },
+        "type": "object",
+        "required": [
+          "scope",
+          "daily",
+          "weekly"
+        ],
+        "title": "ShelfOut"
+      },
+      "SlotOut": {
+        "properties": {
+          "period": {
+            "$ref": "#/components/schemas/PeriodOut"
+          },
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          },
+          "closed": {
+            "type": "boolean",
+            "title": "Closed"
+          },
+          "edition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/EditionBriefOut"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "period",
+          "entries",
+          "closed",
+          "edition"
+        ],
+        "title": "SlotOut"
+      },
+      "SourceTallyOut": {
+        "properties": {
+          "source_slug": {
+            "type": "string",
+            "title": "Source Slug"
+          },
+          "source_name": {
+            "type": "string",
+            "title": "Source Name"
+          },
+          "category": {
+            "type": "string",
+            "title": "Category"
+          },
+          "stories": {
+            "type": "integer",
+            "title": "Stories"
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected"
+          }
+        },
+        "type": "object",
+        "required": [
+          "source_slug",
+          "source_name",
+          "category",
+          "stories",
+          "selected"
+        ],
+        "title": "SourceTallyOut"
+      },
+      "StatsOut": {
+        "properties": {
+          "feeds": {
+            "type": "integer",
+            "title": "Feeds"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "snapshots": {
+            "type": "integer",
+            "title": "Snapshots"
+          },
+          "entries": {
+            "type": "integer",
+            "title": "Entries"
+          },
+          "stories": {
+            "type": "integer",
+            "title": "Stories"
+          },
+          "multi_source": {
+            "type": "integer",
+            "title": "Multi Source"
+          },
+          "selected": {
+            "type": "integer",
+            "title": "Selected"
+          },
+          "by_source": {
+            "items": {
+              "$ref": "#/components/schemas/SourceTallyOut"
+            },
+            "type": "array",
+            "title": "By Source"
+          },
+          "rhythm": {
+            "items": {
+              "$ref": "#/components/schemas/RhythmPointOut"
+            },
+            "type": "array",
+            "title": "Rhythm"
+          },
+          "bucket_seconds": {
+            "type": "integer",
+            "title": "Bucket Seconds"
+          },
+          "carried": {
+            "type": "integer",
+            "title": "Carried"
+          }
+        },
+        "type": "object",
+        "required": [
+          "feeds",
+          "sources",
+          "snapshots",
+          "entries",
+          "stories",
+          "multi_source",
+          "selected",
+          "by_source",
+          "rhythm",
+          "bucket_seconds",
+          "carried"
+        ],
+        "title": "StatsOut"
+      },
+      "StoriesOut": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "category": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Category"
+          },
+          "total": {
+            "type": "integer",
+            "title": "Total"
+          },
+          "counts": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Counts"
+          },
+          "feeds": {
+            "items": {
+              "$ref": "#/components/schemas/FeedRefOut"
+            },
+            "type": "array",
+            "title": "Feeds"
+          },
+          "stories": {
+            "items": {
+              "$ref": "#/components/schemas/StoryOut"
+            },
+            "type": "array",
+            "title": "Stories"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "category",
+          "total",
+          "counts",
+          "feeds",
+          "stories"
+        ],
+        "title": "StoriesOut"
+      },
+      "StoryMemberOut": {
+        "properties": {
+          "feed_slug": {
+            "type": "string",
+            "title": "Feed Slug"
+          },
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Item Id"
+          },
+          "rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rank"
+          },
+          "previous_rank": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Previous Rank"
+          },
+          "title": {
+            "type": "string",
+            "title": "Title"
+          },
+          "url": {
+            "type": "string",
+            "title": "Url"
+          },
+          "heat": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heat"
+          },
+          "published_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Published At"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "extra": {
+            "additionalProperties": true,
+            "type": "object",
+            "title": "Extra"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "feed_slug",
+          "item_id",
+          "rank",
+          "previous_rank",
+          "title",
+          "url",
+          "heat",
+          "published_at",
+          "first_seen_at",
+          "extra",
+          "score"
+        ],
+        "title": "StoryMemberOut"
+      },
+      "StoryOut": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "title": "Id"
+          },
+          "heat": {
+            "type": "integer",
+            "title": "Heat"
+          },
+          "score": {
+            "type": "number",
+            "title": "Score"
+          },
+          "sources": {
+            "type": "integer",
+            "title": "Sources"
+          },
+          "first_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "First Seen At"
+          },
+          "members": {
+            "items": {
+              "$ref": "#/components/schemas/StoryMemberOut"
+            },
+            "type": "array",
+            "title": "Members"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "heat",
+          "score",
+          "sources",
+          "first_seen_at",
+          "members"
+        ],
+        "title": "StoryOut"
+      },
       "TimelineBucketOut": {
         "properties": {
           "at": {
@@ -1017,6 +2839,34 @@
           "buckets"
         ],
         "title": "TimelineOut"
+      },
+      "UsageOut": {
+        "properties": {
+          "calls": {
+            "type": "integer",
+            "title": "Calls"
+          },
+          "prompt_tokens": {
+            "type": "integer",
+            "title": "Prompt Tokens"
+          },
+          "completion_tokens": {
+            "type": "integer",
+            "title": "Completion Tokens"
+          },
+          "duration_ms": {
+            "type": "integer",
+            "title": "Duration Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "calls",
+          "prompt_tokens",
+          "completion_tokens",
+          "duration_ms"
+        ],
+        "title": "UsageOut"
       },
       "ValidationError": {
         "properties": {

@@ -1,0 +1,95 @@
+/* 六步竖着排，左边一列记号用一条细线串起来：做完的一段是实的，没做的一段是浅的 */
+.steps {
+  display: grid;
+}
+
+.step {
+  position: relative;
+  display: grid;
+  grid-template-columns: 18px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  height: 30px;
+}
+
+/* 连到下一步的线 */
+.step:not(:last-child)::after {
+  position: absolute;
+  top: 24px;
+  left: 8.5px;
+  width: 1px;
+  height: 12px;
+  background: var(--mist);
+  content: "";
+  transition: background-color var(--dur) ease;
+}
+
+.step[data-state="done"]:not(:last-child)::after {
+  background: var(--tick);
+}
+
+.mark {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--wash);
+  color: var(--paper);
+  transition: background-color var(--dur) ease;
+}
+
+.mark i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--lamp-off);
+}
+
+.step[data-state="done"] .mark {
+  background: var(--ink);
+}
+
+.step[data-state="active"] .mark {
+  background: var(--honey-soft);
+}
+
+.step[data-state="active"] .mark i {
+  background: var(--honey);
+  box-shadow: 0 0 0 1px rgb(220 138 5 / 25%);
+  animation: blink 1.1s steps(1) infinite;
+}
+
+@keyframes blink {
+  60% {
+    background: var(--lamp-off);
+    box-shadow: none;
+  }
+}
+
+.name {
+  color: var(--faint);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  transition: color var(--dur) ease;
+}
+
+.step[data-state="done"] .name,
+.step[data-state="active"] .name {
+  color: var(--ink);
+}
+
+.reading {
+  overflow: hidden;
+  color: var(--slate);
+  font-size: var(--text-xs);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .step[data-state="active"] .mark i {
+    animation: none;
+  }
+}

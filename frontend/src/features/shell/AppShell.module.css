@@ -1,5 +1,26 @@
 .main {
-  padding-bottom: 120px;
+  min-height: calc(100dvh - var(--topbar) - 120px);
+}
+
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 24px;
+  margin-top: 48px;
+  padding-block: 24px 56px;
+  border-top: 1px solid #e3e6ed;
+  color: var(--faint);
+  font-size: var(--text-xs);
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--slate);
+  font-weight: 650;
 }
 
 /* 键盘用户的捷径：第一次按 Tab 时出现，可以跳过顶栏直接到正文 */
