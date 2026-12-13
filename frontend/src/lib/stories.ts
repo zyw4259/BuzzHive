@@ -1,7 +1,7 @@
 /** 主榜与右栏要显示的东西，从接口数据推导。纯函数，便于测试。 */
 import type { Board, Entry, FeedRef, Story, StoryMember } from "@/api/client";
 
-import { formatClock } from "./format";
+import { formatClock, formatDay } from "./format";
 import { platformOf } from "./platforms";
 
 export type FeedIndex = ReadonlyMap<string, FeedRef>;
@@ -23,13 +23,14 @@ type Placed = Pick<StoryMember, "rank" | "published_at" | "first_seen_at">;
  * 一条在它的榜单上的位置：「微博第 1」「HN 第 1」「GitHub 日榜第 3」「华尔街见闻 10:57」。
  * 西文名字和「第」之间空一格，中文名字直接接上。
  */
-export function placeOf(item: Placed, feed: FeedRef, feeds: FeedIndex): string {
+export function placeOf(item: Placed, feed: FeedRef, feeds: FeedIndex, rolling = false): string {
   const name = platformOf(feed.source_slug, feed.source_name).short;
   if (feed.kind !== "ranking" || item.rank === null) {
-    return `${name} ${formatClock(Date.parse(item.published_at ?? item.first_seen_at))}`;
+    const time = Date.parse(item.published_at ?? item.first_seen_at);
+    return `${name} ${rolling ? `${formatDay(time)} ` : ""}${formatClock(time)}`;
   }
   const label = sharesSource(feed, feeds) ? `${name} ${feed.name.split(" ").at(-1) ?? ""}` : name;
-  return `${label}${/[A-Za-z0-9.]$/.test(label) ? " " : ""}第 ${item.rank}`;
+  return `${label}${/[A-Za-z0-9.]$/.test(label) ? " " : ""}${rolling ? "最高" : ""}第 ${item.rank}`;
 }
 
 export interface Placement {

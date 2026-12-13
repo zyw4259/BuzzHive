@@ -16,7 +16,8 @@ export const RANGES: Record<RangeKey, { label: string; hours: number; bucketMinu
 };
 
 export const RANGE_KEYS = Object.keys(RANGES) as RangeKey[];
-export const DEFAULT_RANGE: RangeKey = "24h";
+/** 不带 range 时显示实时榜，此时只有时间线默认回看 24 小时。 */
+export const DEFAULT_TIMELINE_RANGE: RangeKey = "24h";
 
 export interface Bucket {
   /** 这段时间里新上榜的条目数 */

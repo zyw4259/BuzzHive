@@ -119,7 +119,7 @@ class RunEdition:
         cutoff = period.cutoff(now)
 
         await reporter.enter("gather")
-        harvest = await self._stories.harvest(edition.scope, period.start, cutoff)
+        harvest = await self._stories.harvest(edition.scope, period, cutoff)
         await reporter.gathered(harvest)
         if not harvest.candidates:
             raise NoMaterial("这段时间没有采集到任何内容")

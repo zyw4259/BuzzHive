@@ -1,13 +1,9 @@
-"""用例：一段时间窗口内的事件，按窗口得分排序（设计文档 6.5 节「聚合与评分」）。
-
-与主榜（list_stories）用同一套聚合规则与位次信号，区别在于：
-主榜看的是某一时刻的榜单，这里看的是一段时间，位次取窗口内的最高位次，
-再乘上在榜时长的对数。日报、周报从这里取材。
-"""
+"""滚动热榜和刊期选稿：全量聚类，按实际位次轨迹评分。"""
 
 import asyncio
+from collections import Counter
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from buzzhive.content.application.ports import FeedInfo, WindowEntry, WindowQuery
@@ -15,16 +11,11 @@ from buzzhive.content.domain.stories import (
     STREAM_WEIGHT,
     Fingerprint,
     cluster,
-    fused_score,
     heat,
     position_score,
-    window_score,
 )
+from buzzhive.content.domain.window import Signal, score_days, window_score
 from buzzhive.shared.types import FeedKind
-
-# 参与聚合的条目上限。一周的窗口可能有两三万个条目，聚合的开销随条目数增长很快；
-# 排在后面的条目进不了选稿，先按条目自身的窗口得分截断。
-ENTRY_LIMIT = 4000
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,11 +30,12 @@ class WindowMember:
 @dataclass(frozen=True, slots=True)
 class WindowStory:
     id: UUID  # 成员里最早入库的条目的 ID
-    score: float  # 窗口内的位次信号 R*
-    heat: int  # 0 到 100，窗口内的最高热度（上界估计）
+    score: float  # 同一时刻的跨平台位次信号峰值
+    heat: int  # 0 到 100，窗口内的最高热度
     window_score: float  # W
     sources: int  # 出现在几个不同的数据源
-    hours: float  # 在榜小时数，取各成员里最长的
+    hours: float  # 在榜区间并集的小时数
+    daily_peaks: tuple[tuple[datetime, int], ...]  # 有观测的各天及峰值热度
     first_seen_at: datetime
     last_seen_at: datetime
     members: list[WindowMember]  # 按位次分从高到低
@@ -55,14 +47,13 @@ class WindowDigest:
     end: datetime
     feeds: list[FeedInfo]  # 范围内的 Feed
     snapshots: int  # 窗口内的榜单快照份数
-    entries: int  # 窗口内出现过的条目数（截断之前）
-    stories: list[WindowStory]  # 按窗口得分从高到低；同分时较新的在前
+    entries: int  # 窗口内出现过的条目数
+    stories: list[WindowStory]  # 按窗口得分从高到低；同分快讯轮流取各时段
 
 
 class ListWindowStories:
-    def __init__(self, windows: WindowQuery, *, entry_limit: int = ENTRY_LIMIT) -> None:
+    def __init__(self, windows: WindowQuery) -> None:
         self._windows = windows
-        self._entry_limit = entry_limit
 
     async def execute(
         self,
@@ -71,29 +62,22 @@ class ListWindowStories:
         end: datetime,
         category: str | None = None,
         source: str | None = None,
+        day_bounds: tuple[datetime, ...] = (),
+        feed_slug: str | None = None,
     ) -> WindowDigest:
-        scan = await self._windows.scan(start=start, end=end, category=category, source=source)
-        members = [_member(entry) for entry in scan.entries]
-        # 得分高的先处理，事件由它得分最高的条目建立；截断也按这个顺序
-        members.sort(key=lambda member: -window_score(member.score, member.hours))
-        members = members[: self._entry_limit]
-
-        fingerprints = [
-            (
-                member.entry.item_id,
-                Fingerprint.of(
-                    source=member.entry.feed.source_slug,
-                    title=member.entry.title,
-                    canonical_url=member.entry.canonical_url,
-                ),
-            )
-            for member in members
-        ]
-        # 聚合是纯计算，几千个条目要算上一两秒：放到线程里，不占住事件循环
-        groups = await asyncio.to_thread(cluster, fingerprints)
-
-        stories = [_story([members[index] for index in group]) for group in groups]
-        stories.sort(key=lambda story: (-story.window_score, -story.first_seen_at.timestamp()))
+        # 刊期边界包含最后一天的终点；未定稿只截取材截止时间，不改变分母或榜单范围。
+        if not day_bounds:
+            count = 7 if end - start > timedelta(days=1) else 1
+            day_bounds = tuple(start + timedelta(days=i) for i in range(count + 1))
+        scan = await self._windows.scan(
+            start=start,
+            end=end,
+            category=category,
+            source=source,
+            cadence="weekly" if len(day_bounds) > 2 else "daily",
+            feed_slug=feed_slug,
+        )
+        stories = await asyncio.to_thread(_aggregate, scan.entries, day_bounds)
         return WindowDigest(
             start=start,
             end=end,
@@ -104,14 +88,54 @@ class ListWindowStories:
         )
 
 
+def _aggregate(entries: list[WindowEntry], bounds: tuple[datetime, ...]) -> list[WindowStory]:
+    # 弱信号在多个平台上合起来可能很强，不能按单条分数提前截断。
+    members = sorted(map(_member, entries), key=lambda m: (-m.score, -m.hours, m.entry.item_id))
+    groups = cluster(
+        [
+            (
+                m.entry.item_id,
+                Fingerprint.of(
+                    source=m.entry.feed.source_slug,
+                    title=m.entry.title,
+                    canonical_url=m.entry.canonical_url,
+                ),
+            )
+            for m in members
+        ]
+    )
+    return rank_groups([[members[i] for i in group] for group in groups], bounds)
+
+
+def rank_groups(
+    groups: list[list[WindowMember]], bounds: tuple[datetime, ...]
+) -> list[WindowStory]:
+    stories = [_story(group, bounds) for group in groups if group]
+    stories.sort(key=lambda s: (-s.window_score, -s.first_seen_at.timestamp(), s.id))
+    # 没有位次、也没有重要标记的单源快讯常常整批同分。按时段轮取，不虚构热度。
+    counts: Counter[tuple[float, str, datetime]] = Counter()
+
+    def stream_round(story: WindowStory) -> tuple[float, int]:
+        lead = story.members[0].entry
+        if lead.feed.kind != FeedKind.STREAM:
+            return -story.window_score, 0
+        bucket = (
+            story.daily_peaks[0][0]
+            if len(bounds) > 2
+            else story.first_seen_at.replace(minute=0, second=0, microsecond=0)
+        )
+        key = (story.window_score, lead.feed.source_slug, bucket)
+        counts[key] += 1
+        return -story.window_score, counts[key] - 1
+
+    stories.sort(key=stream_round)
+    return stories
+
+
 def _member(entry: WindowEntry) -> WindowMember:
     if entry.feed.kind == FeedKind.RANKING:
-        # 从第一次到最后一次在榜的跨度是上限；条目中途离过榜的，按逐段累计的时长算。
-        seconds = max((entry.seen_to - entry.seen_from).total_seconds(), 0.0)
-        if entry.present_seconds is not None:
-            seconds = min(seconds, max(entry.present_seconds, 0.0))
         return WindowMember(
-            entry=entry, score=position_score(entry.best_rank), hours=seconds / 3600
+            entry=entry, score=position_score(entry.best_rank), hours=entry.present_seconds / 3600
         )
     score = position_score(
         None, important=entry.extra.get("important") is True, weight=STREAM_WEIGHT
@@ -119,18 +143,28 @@ def _member(entry: WindowEntry) -> WindowMember:
     return WindowMember(entry=entry, score=score, hours=0.0)
 
 
-def _story(members: list[WindowMember]) -> WindowStory:
-    ranked = sorted(members, key=lambda member: -member.score)
-    score = fused_score((member.entry.feed.source_slug, member.score) for member in ranked)
-    hours = max(member.hours for member in ranked)
+def _story(members: list[WindowMember], bounds: tuple[datetime, ...]) -> WindowStory:
+    signals: list[Signal] = []
+    for member in members:
+        entry = member.entry
+        source = entry.feed.source_slug
+        if entry.feed.kind == FeedKind.RANKING:
+            signals.extend(
+                Signal(source, s.start, s.end, position_score(s.rank)) for s in entry.spans
+            )
+        else:
+            signals.append(Signal(source, entry.seen_from, entry.seen_from, member.score))
+    days = score_days(signals, bounds)
+    score = max(day.peak for day in days)
     return WindowStory(
-        id=min(member.entry.item_id for member in ranked),
+        id=min(member.entry.item_id for member in members),
         score=score,
         heat=heat(score),
-        window_score=window_score(score, hours),
-        sources=len({member.entry.feed.source_slug for member in ranked}),
-        hours=hours,
-        first_seen_at=min(member.entry.seen_from for member in ranked),
-        last_seen_at=max(member.entry.seen_to for member in ranked),
-        members=ranked,
+        window_score=window_score(days),
+        sources=len({member.entry.feed.source_slug for member in members}),
+        hours=sum(day.hours for day in days),
+        daily_peaks=tuple((day.start, heat(day.peak)) for day in days),
+        first_seen_at=min(member.entry.seen_from for member in members),
+        last_seen_at=max(member.entry.seen_to for member in members),
+        members=members,
     )

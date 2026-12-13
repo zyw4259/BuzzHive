@@ -30,8 +30,8 @@ def compose_template(dossier: Dossier) -> Draft:
 
     overview = f"{span}{dossier.scope_label}各榜单上共出现 {stats.stories} 件事"
     if stats.multi_source > 0:  # 只有一个平台的范围里不会有跨平台的事，不必说「其中 0 件」
-        overview += f"，其中 {stats.multi_source} 件同时出现在不止一个平台"
-    lead = f"{overview}。热度最高的是{_quote(top.story.title, 40)}，{_where(top)}[{top.ref}]。"
+        overview += f"，其中 {stats.multi_source} 件在不止一个平台出现过"
+    lead = f"{overview}。综合得分最高的是{_quote(top.story.title, 40)}，{_where(top)}[{top.ref}]。"
     return Draft(
         headline=_clip(top.story.title, _HEADLINE_MAX),
         lead=_spaced(lead),
@@ -77,7 +77,7 @@ def _sections(dossier: Dossier) -> list[Section]:
         sections.append(
             Section(
                 title=name,
-                kicker=f"按热度与在榜时长排在前面的 {len(picked)} 件事",
+                kicker=f"按综合得分排在前面的 {len(picked)} 件事",
                 paragraphs=tuple(_sentences(picked)),
             )
         )
@@ -100,7 +100,7 @@ def _where(material: Material) -> str:
     names = list(dict.fromkeys(appearance.source_name for appearance in story.appearances))
     if len(names) > 1:
         shown = "、".join(names[:3]) + (f"等 {len(names)} 个平台" if len(names) > 3 else "")
-        place = f"同时出现在{shown}"
+        place = f"出现在{shown}"
     else:
         place = f"出现在{lead.source_name}"
     if lead.best_rank is not None:

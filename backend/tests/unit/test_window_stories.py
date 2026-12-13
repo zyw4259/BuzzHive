@@ -1,9 +1,8 @@
-"""「一段时间窗口内的事件」的测试：窗口得分，以及按窗口内最高位次聚合的用例。
+"""按日、按周聚合和评分。
 
 日报、周报从这里取材（设计文档 6.5 节「聚合与评分」）。查询端口用内存里的假实现代替。
 """
 
-import math
 import zlib
 from collections.abc import Sequence
 from datetime import UTC, datetime, timedelta
@@ -14,18 +13,17 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from buzzhive.content.application.ports import FeedInfo, WindowEntry, WindowScan
+from buzzhive.content.application.ports import FeedInfo, RankSpan, WindowEntry, WindowScan
 from buzzhive.content.application.window_stories import ListWindowStories
 from buzzhive.content.domain.stories import (
-    FULL_BONUS_HOURS,
     IMPORTANT_RANK,
     STREAM_RANK,
     STREAM_WEIGHT,
     fused_score,
     heat,
     position_score,
-    window_score,
 )
+from buzzhive.content.domain.window import Signal, score_days, window_score
 
 START = datetime(2026, 12, 10, 16, tzinfo=UTC)  # 当地 2026-12-11 零点
 END = START + timedelta(days=1)
@@ -60,6 +58,7 @@ def entry(
     hours: tuple[float, float] = (0.0, 2.0),
     extra: dict[str, Any] | None = None,
 ) -> WindowEntry:
+    start, end = (START + timedelta(hours=h) for h in hours)
     return WindowEntry(
         feed=board,
         item_id=UUID(int=item),
@@ -71,8 +70,9 @@ def entry(
         extra=extra or {},
         best_rank=rank,
         peak_heat=None,
-        seen_from=START + timedelta(hours=hours[0]),
-        seen_to=START + timedelta(hours=hours[1]),
+        seen_from=start,
+        seen_to=end,
+        spans=(RankSpan(start, end, rank),) if rank is not None else (),
     )
 
 
@@ -99,8 +99,12 @@ class FakeWindows:
         end: datetime,
         category: str | None = None,
         source: str | None = None,
+        cadence: str | None = None,
+        feed_slug: str | None = None,
     ) -> WindowScan:
-        self.asked.append({"start": start, "end": end, "category": category, "source": source})
+        self.asked.append(
+            {"start": start, "end": end, "category": category, "source": source, "cadence": cadence}
+        )
         return self._scan
 
     async def coverage(
@@ -109,6 +113,7 @@ class FakeWindows:
         *,
         category: str | None = None,
         source: str | None = None,
+        cadence: str | None = None,
     ) -> list[int]:
         return [len(self._scan.entries) for _ in windows]
 
@@ -116,32 +121,56 @@ class FakeWindows:
 # ---------------------------------------------------------------- 窗口得分
 
 
-def test_window_score_bonus_grows_logarithmically_and_caps_at_a_day() -> None:
-    assert window_score(0.5, 0) == 0.5
-    assert window_score(0.5, -3) == 0.5  # 时长不会是负的加成
-    assert window_score(0.5, FULL_BONUS_HOURS) == pytest.approx(1.0)
-    assert window_score(0.5, 24 * 7) == pytest.approx(1.0)  # 在榜一整周也只是翻倍
-    assert window_score(1.0, 2) == pytest.approx(1.34, abs=0.01)
-    assert window_score(1.0, 6) == pytest.approx(1.60, abs=0.01)
+def test_consistent_second_beats_a_short_peak_then_fortieth() -> None:
+    after = START + timedelta(minutes=1)
+    surge = [
+        Signal("a", START, after, position_score(1)),
+        Signal("a", after, END, position_score(40)),
+    ]
+    stable = [Signal("a", START, END, position_score(2))]
+    assert window_score(score_days(stable, [START, END])) > window_score(
+        score_days(surge, [START, END])
+    )
 
 
-@given(
-    score=st.floats(0, 10, allow_nan=False),
-    shorter=st.floats(0, 200, allow_nan=False),
-    longer=st.floats(0, 200, allow_nan=False),
-)
-def test_window_score_is_monotonic_and_at_most_doubles(
-    score: float, shorter: float, longer: float
+def test_peaks_are_concurrent_hours_a_union_and_instantaneous_points_have_no_area() -> None:
+    noon = START + timedelta(hours=12)
+    signals = [
+        Signal("a", START, noon, 1),
+        Signal("b", noon, END, 1),
+        Signal("b", noon, END, 0.7),
+        Signal("flash", noon, noon, 0.5),
+    ]
+    [day] = score_days(signals, [START, END])
+    assert day.peak == 1.5
+    assert day.hours == 24
+    assert day.score == pytest.approx(0.45 * 1.5 + 0.35 + 0.20 * 2.5)
+
+
+def test_daily_boundaries_follow_local_midnight_even_for_short_days() -> None:
+    midnight = START + timedelta(hours=23)
+    end = midnight + timedelta(days=1)
+    days = score_days([Signal("a", START, end, 1)], [START, midnight, end])
+    assert [day.hours for day in days] == [23, 24]
+    assert [day.score for day in days] == [1, 1]
+
+
+@given(score=st.floats(0.001, 1), days=st.integers(1, 7))
+def test_weekly_persistence_increases_until_seven_days_and_at_most_doubles(
+    score: float, days: int
 ) -> None:
-    shorter, longer = sorted((shorter, longer))
-    assert score <= window_score(score, shorter) <= window_score(score, longer) <= 2 * score + 1e-12
+    bounds = [START + timedelta(days=n) for n in range(8)]
+    signals = [Signal("a", START, bounds[days], score)]
+    daily = score_days(signals, bounds)
+    assert len(daily) == days
+    assert window_score(daily) == pytest.approx(score * (1 + (days - 1) / 6))
 
 
 def test_more_platforms_beat_a_longer_stay() -> None:
-    """时长只是修正，不能盖过位次与平台数（这是封顶的理由）。"""
-    one_platform_all_day = window_score(position_score(1), 24)
-    three_platforms_briefly = window_score(3 * position_score(1), 0.5)
-    assert three_platforms_briefly > one_platform_all_day
+    bounds = [START, END]
+    sustained = [Signal("a", START, END, position_score(1))]
+    brief = [Signal(s, START, START + timedelta(minutes=30), position_score(1)) for s in "abc"]
+    assert window_score(score_days(brief, bounds)) > window_score(score_days(sustained, bounds))
 
 
 # ---------------------------------------------------------------- 窗口内的事件
@@ -159,7 +188,9 @@ async def test_window_stories_merge_across_platforms_using_best_ranks() -> None:
 
     digest = await ListWindowStories(windows).execute(start=START, end=END, category="general")
 
-    assert windows.asked == [{"start": START, "end": END, "category": "general", "source": None}]
+    assert windows.asked == [
+        {"start": START, "end": END, "category": "general", "source": None, "cadence": "daily"}
+    ]
     assert (digest.entries, digest.snapshots, len(digest.feeds)) == (3, 3, 2)
     merged, single = digest.stories
     assert [m.entry.feed.slug for m in merged.members] == [
@@ -171,8 +202,9 @@ async def test_window_stories_merge_across_platforms_using_best_ranks() -> None:
     expected = fused_score([("zhihu", position_score(1)), ("weibo", position_score(4))])
     assert merged.score == pytest.approx(expected)
     assert merged.heat == heat(expected)
-    assert merged.hours == pytest.approx(8.0)  # 取成员里在榜最久的
-    assert merged.window_score == pytest.approx(window_score(expected, 8.0))
+    assert merged.hours == pytest.approx(8.0)
+    mean = (8 * position_score(4) + 3 * position_score(1)) / 24
+    assert merged.window_score == pytest.approx(0.65 * expected + 0.35 * mean)
     assert (merged.first_seen_at, merged.last_seen_at) == (
         START + timedelta(hours=1),
         START + timedelta(hours=9),
@@ -214,21 +246,46 @@ async def test_stories_are_ordered_by_window_score_then_newest_first() -> None:
     assert scores == sorted(scores, reverse=True)
 
 
-async def test_entry_limit_keeps_the_best_entries_but_reports_the_full_count() -> None:
-    entries = [
-        entry(WEIBO, f"第{chr(0x4E00 + i)}条完全不同的热搜标题", item=i + 1, rank=i + 1)
-        for i in range(10)
-    ]
-    windows = FakeWindows(entries)
-
-    digest = await ListWindowStories(windows, entry_limit=4).execute(start=START, end=END)
-
-    assert digest.entries == 10  # 读数是截断之前的条目数
-    kept = sorted(m.entry.best_rank or 0 for s in digest.stories for m in s.members)
-    assert kept == [1, 2, 3, 4]
+async def test_weak_signals_after_the_first_4000_can_combine_to_win() -> None:
+    entries = [entry(WEIBO, chr(0x4E00 + i), item=i + 1, rank=10) for i in range(4000)]
+    entries.extend(
+        entry(feed(s, s, kind="stream"), "多家报道同一条新闻", item=5000 + i, rank=None)
+        for i, s in enumerate(["sina", "eastmoney", "wallstreetcn"])
+    )
+    digest = await ListWindowStories(FakeWindows(entries)).execute(start=START, end=END)
+    assert (digest.entries, len(digest.stories)) == (4003, 4001)
+    assert digest.stories[0].sources == 3
 
 
-def test_window_score_formula_matches_its_docstring() -> None:
-    for hours in (0.5, 2, 6, 12, 24):
-        bonus = min(1.0, math.log1p(hours) / math.log1p(FULL_BONUS_HOURS))
-        assert window_score(1.0, hours) == pytest.approx(1 + bonus)
+async def test_three_first_places_on_different_days_do_not_make_a_concurrent_peak() -> None:
+    title = "同一件事情在不同日期登顶"
+    windows = FakeWindows(
+        [
+            entry(WEIBO, title, item=1, hours=(0, 1)),
+            entry(ZHIHU, title, item=2, hours=(48, 49)),
+            entry(feed("baidu-hot", "baidu"), title, item=3, hours=(96, 97)),
+        ]
+    )
+    digest = await ListWindowStories(windows).execute(start=START, end=START + timedelta(days=7))
+    [story] = digest.stories
+    assert (story.heat, story.hours, story.sources) == (33, 3, 3)
+    assert [peak for _, peak in story.daily_peaks] == [33, 33, 33]
+
+
+async def test_equal_flashes_rotate_across_hours_and_days() -> None:
+    windows = FakeWindows(
+        [
+            entry(FLASH, str(i), item=i, rank=None, hours=(h, h))
+            for i, h in enumerate([1, 2, 2.2, 2.4])
+        ]
+    )
+    digest = await ListWindowStories(windows).execute(start=START, end=END)
+    assert [s.id.int for s in digest.stories] == [3, 0, 2, 1]
+    weekly = FakeWindows(
+        [
+            entry(FLASH, str(i), item=i, rank=None, hours=(h, h))
+            for i, h in enumerate([1, 25, 26, 27])
+        ]
+    )
+    digest = await ListWindowStories(weekly).execute(start=START, end=START + timedelta(days=7))
+    assert [s.id.int for s in digest.stories] == [3, 0, 2, 1]

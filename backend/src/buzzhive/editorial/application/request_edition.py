@@ -49,7 +49,9 @@ class RequestEdition:
         period = resolve_period(kind, period_key, self._tz)
         if period.start > now:
             raise RequestRefused("invalid", "这一期还没有开始")
-        (entries,) = await self._stories.coverage(info.scope, [(period.start, period.cutoff(now))])
+        (entries,) = await self._stories.coverage(
+            info.scope, kind, [(period.start, period.cutoff(now))]
+        )
         if entries == 0:
             raise RequestRefused("no_data", "这段时间没有采集到任何内容，写不出解读")
 
@@ -149,7 +151,7 @@ class BrowseShelf:
             periods.append(periods[-1].previous(self._tz))
         periods.reverse()
         entries = await self._stories.coverage(
-            info.scope, [(period.start, period.cutoff(now)) for period in periods]
+            info.scope, kind, [(period.start, period.cutoff(now)) for period in periods]
         )
         editions = await self._queries.latest(
             info.scope.key, kind, [period.key for period in periods]

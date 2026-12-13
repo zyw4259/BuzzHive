@@ -21,9 +21,10 @@ _LIMITS: dict[tuple[bool, EditionKind], int] = {
     (True, EditionKind.DAILY): 30,  # 单个平台
     (True, EditionKind.WEEKLY): 45,
 }
-# 一个平台在它所属的那一组里，至多占「平均份额」的多少倍
+# 优先保留前半名额，其余位置允许用分数相近的事件补足领域和平台覆盖。
 SOURCE_SHARE = 1.5
 MIN_SOURCE_CAP = 2
+MIN_RELATIVE_SCORE = 0.5  # 不为凑数引入得分不足自然入围线一半的候选
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +61,7 @@ class Candidate:
     first_seen_at: datetime
     last_seen_at: datetime
     appearances: tuple[Appearance, ...]  # 按位次分从高到低，第一条是代表
+    daily_peaks: tuple[tuple[datetime, int], ...] = ()  # 当地各日的起点与峰值热度
 
     @property
     def lead(self) -> Appearance:
@@ -96,7 +98,7 @@ class WindowStats:
     snapshots: int  # 窗口内的榜单快照份数
     entries: int  # 窗口内出现过的条目数
     stories: int  # 聚成的事件数
-    multi_source: int  # 其中同时出现在不止一个平台的
+    multi_source: int  # 其中在不止一个平台出现过的
     selected: int  # 入选的素材件数
     by_source: tuple[SourceTally, ...]
     rhythm: tuple[tuple[datetime, int], ...]  # 各时间桶里新出现的事件数，不含空桶
@@ -131,40 +133,36 @@ def material_limit(scope: Scope, kind: EditionKind) -> int:
 def select(candidates: Sequence[Candidate], limit: int, *, by_category: bool) -> list[Candidate]:
     """从候选里选出至多 limit 件。candidates 必须已按得分从高到低排好。
 
-    分层配额：
-      1. by_category 为真时（全网），名额在各领域之间平分。榜单更替慢的平台上，
-         条目的在榜时长天然更长、得分更高，不分层的话它们会把更替快的热搜挤出去。
-      2. 每一层里，一个平台至多占平均份额的 1.5 倍（按这件事得分最高的那一条算它属于哪个平台）。
-      3. 某一层填不满时，空出的名额按得分补给其余候选，这时不再受上面两条限制。
-    返回的顺序仍是得分从高到低。
+    前半按分数直接入围。全网选稿时各领域争取至少一半平均份额，已入围的也算。
+    剩余名额按分数选，同平台软上限为平均份额的 1.5 倍。最后按原顺序补齐。
     """
     if limit <= 0 or not candidates:
         return []
 
-    layers: dict[str, list[int]] = {}
-    for index, candidate in enumerate(candidates):
-        layers.setdefault(candidate.lead.category if by_category else "", []).append(index)
+    if len(candidates) <= limit:
+        return list(candidates)
+    threshold = candidates[limit - 1].score * MIN_RELATIVE_SCORE
+    eligible = [s.lead for s in candidates if s.score >= threshold]
+    sources = len({item.source_slug for item in eligible})
+    cap = max(MIN_SOURCE_CAP, math.ceil(SOURCE_SHARE * limit / sources))
+    floor = limit // (2 * len({item.category for item in eligible})) if by_category else 0
+    protected = (limit + 1) // 2
+    chosen = set(range(protected))
+    used = Counter(item.source_slug for item in eligible[:protected])
+    represented = Counter(item.category for item in eligible[:protected])
 
-    # 名额平分；除不尽的余数给排在前面的层（层按各自头名的得分排，即出现的先后）
-    share, extra = divmod(limit, len(layers))
-    chosen: set[int] = set()
-    for position, indexes in enumerate(layers.values()):
-        quota = share + (1 if position < extra else 0)
-        sources = len({candidates[index].lead.source_slug for index in indexes})
-        cap = (
-            max(MIN_SOURCE_CAP, math.ceil(SOURCE_SHARE * quota / sources)) if sources > 1 else quota
-        )
-        used: Counter[str] = Counter()
-        taken = 0
-        for index in indexes:
-            if taken >= quota:
-                break
-            source = candidates[index].lead.source_slug
-            if used[source] >= cap:
-                continue
-            used[source] += 1
+    for index, item in enumerate(eligible[protected:], protected):
+        if represented[item.category] < floor:
             chosen.add(index)
-            taken += 1
+            used[item.source_slug] += 1
+            represented[item.category] += 1
+
+    for index, item in enumerate(eligible[protected:], protected):
+        if len(chosen) >= limit:
+            break
+        if index not in chosen and used[item.source_slug] < cap:
+            chosen.add(index)
+            used[item.source_slug] += 1
 
     for index in range(len(candidates)):
         if len(chosen) >= limit:

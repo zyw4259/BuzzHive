@@ -12,6 +12,7 @@ import { PlatformIcon } from "@/ui/PlatformIcon";
 import styles from "./Rail.module.css";
 
 interface RailProps {
+  rolling: boolean;
   /** 已按领域筛过之前的全部榜单（每个取前几条）；还没取到时为 undefined */
   boards: readonly Board[] | undefined;
   feeds: readonly FeedStatus[] | undefined;
@@ -23,7 +24,7 @@ interface RailProps {
 }
 
 /** 右栏：正在上升（或刚刚发布）、各平台第一、采集状态。 */
-export function Rail({ boards, feeds, cat, current, moment, now }: RailProps) {
+export function Rail({ boards, feeds, cat, current, moment, now, rolling }: RailProps) {
   const shown = useMemo(
     () => (boards ?? []).filter((board) => cat === undefined || board.feed.category === cat),
     [boards, cat],
@@ -35,9 +36,10 @@ export function Rail({ boards, feeds, cat, current, moment, now }: RailProps) {
 
   return (
     <aside className={styles.rail} aria-label="概览">
-      <Movers boards={shown} ready={boards !== undefined} />
+      <Movers boards={shown} ready={boards !== undefined} rolling={rolling} />
       <Tops
         boards={shown}
+        rolling={rolling}
         currentSource={feeds?.find((feed) => feed.slug === current)?.source_slug}
         moment={moment}
         now={now}
@@ -65,7 +67,7 @@ function CardHead({ title, note, lamp, children }: {
 }
 
 /** 正在上升；全是快讯、没有位次可比时，换成刚刚发布的几条快讯。 */
-function Movers({ boards, ready }: { boards: readonly Board[]; ready: boolean }) {
+function Movers({ boards, ready, rolling }: { boards: readonly Board[]; ready: boolean; rolling: boolean }) {
   const feeds = useMemo(() => indexFeeds(boards.map((board) => board.feed)), [boards]);
   const rising = useMemo(() => risers(boards), [boards]);
   const flashes = useMemo(() => latestFlashes(boards), [boards]);
@@ -73,7 +75,7 @@ function Movers({ boards, ready }: { boards: readonly Board[]; ready: boolean })
   if (rising.length > 0) {
     return (
       <section className={`card ${styles.card ?? ""}`}>
-        <CardHead title="正在上升" note="和上一次抓取相比" />
+        <CardHead title="正在上升" note={rolling ? "实时 · 较上次抓取" : "和上一次抓取相比"} />
         <ol className={styles.movers}>
           {rising.map(({ board, entry, jump }) => (
             <li key={`${board.feed.slug}-${entry.item_id}`}>
@@ -94,7 +96,7 @@ function Movers({ boards, ready }: { boards: readonly Board[]; ready: boolean })
 
   return (
     <section className={`card ${styles.card ?? ""}`}>
-      <CardHead title="刚刚发布" note="快讯按时间排" />
+      <CardHead title="刚刚发布" note={rolling ? "实时快讯" : "快讯按时间排"} />
       {flashes.length > 0 ? (
         <ol className={styles.movers}>
           {flashes.map(({ board, entry, time }) => (
@@ -120,7 +122,8 @@ function Movers({ boards, ready }: { boards: readonly Board[]; ready: boolean })
 const FOLD = 5;
 
 /** 各平台第一：每个平台一行，点一下看它自己的榜。先列 5 个，其余折起来。 */
-function Tops({ boards, currentSource, moment, now }: {
+function Tops({ boards, currentSource, moment, now, rolling }: {
+  rolling: boolean;
   boards: readonly Board[];
   currentSource: string | undefined;
   moment: number | null;
@@ -172,7 +175,7 @@ function Tops({ boards, currentSource, moment, now }: {
 
   return (
     <section className={`card ${styles.card ?? ""}`}>
-      <CardHead title="各平台第一" note="点一个，看它自己的榜" />
+      <CardHead title="各平台第一" note={rolling ? "实时榜" : "点一个，看它自己的榜"} />
       <ul className={styles.tops}>{head.map(row)}</ul>
       {rest.length > 0 && (
         <>

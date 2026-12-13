@@ -2,7 +2,7 @@ import { useId } from "react";
 
 import type { Board, Story } from "@/api/client";
 import { labelOf, movementOf } from "@/lib/board";
-import { safeHref } from "@/lib/format";
+import { formatSpan, safeHref } from "@/lib/format";
 import { type FeedIndex, perSource, placeOf } from "@/lib/stories";
 import { HeatGauge } from "@/ui/HeatGauge";
 import { Icon } from "@/ui/Icon";
@@ -34,10 +34,11 @@ export function StoryRow({ story, position, feeds, boards, open, onToggle }: Sto
 
   const multi = places.length > 1;
   const label = labelOf(lead.member.extra);
-  const board = boards.get(lead.feed.slug);
+  const rolling = story.hours != null;
+  const board = rolling ? undefined : boards.get(lead.feed.slug);
   const movement = board && lead.feed.kind === "ranking" ? movementOf(lead.member, board) : null;
-  const where = places.map((place) => placeOf(place.member, place.feed, feeds)).join("，");
-  const detail = places
+  const where = places.map((place) => placeOf(place.member, place.feed, feeds, rolling)).join("，");
+  const detail = rolling ? `综合分 ${story.score.toFixed(4)}，峰值热度 ${String(story.peak_heat)}` : places
     .map((place) => `${placeOf(place.member, place.feed, feeds)} 得 ${place.member.score.toFixed(3)}`)
     .join("，");
 
@@ -57,6 +58,7 @@ export function StoryRow({ story, position, feeds, boards, open, onToggle }: Sto
             {where}
           </span>
           <MovePill movement={movement} />
+          {story.hours != null && story.hours > 0 && <span>在榜 {formatSpan(story.hours * 3_600_000)}</span>}
           {multi && (
             <span className={`${badgeStyles.pill ?? ""} ${styles.cross ?? ""}`} data-kind="cross">
               {places.length} 个平台
@@ -99,7 +101,7 @@ export function StoryRow({ story, position, feeds, boards, open, onToggle }: Sto
                 <li key={`${member.feed_slug}-${member.item_id}`}>
                   <a className={styles.version} href={safeHref(member.url)} target="_blank" rel="noreferrer">
                     <PlatformIcon source={feed.source_slug} name={feed.source_name} size={22} />
-                    <span className={styles.place}>{placeOf(member, feed, feeds)}</span>
+                    <span className={styles.place}>{placeOf(member, feed, feeds, rolling)}</span>
                     <span className={styles.original}>{member.title}</span>
                     <Icon name="external" size={14} />
                   </a>

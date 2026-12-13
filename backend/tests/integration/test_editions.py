@@ -192,7 +192,8 @@ async def test_best_rank_is_the_best_within_the_window_not_of_all_time(app: Test
     }
     assert scan.snapshots == 2
     assert by_title["丁"].seen_from == T0 + H
-    assert by_title["乙"].seen_to == today.end  # 在榜时段截在窗口终点
+    # V2EX 基准周期 30 分钟，采集中断后最多外推 2 小时，不能一直补到零点。
+    assert by_title["乙"].seen_to == T0 + 3 * H
     best_ever = await app.scalar(
         "SELECT fe.best_rank FROM feed_entries fe JOIN items i ON i.id = fe.item_id "
         "WHERE i.title = '乙'"
@@ -217,7 +218,10 @@ async def test_the_board_at_the_window_start_counts_as_part_of_the_window(app: T
     app.clock.advance(H)
     app.gateway.set_v2ex_board("乙", "丙", "甲")
     await app.fetch("v2ex-hot")  # T0 + 1h：甲掉到第 3。这是 12 日零点之前的最后一份快照
-    app.clock.advance(8 * H)
+    for _ in range(7):  # 未变化的成功抓取也要续上有效期
+        app.clock.advance(H)
+        await app.fetch("v2ex-hot")
+    app.clock.advance(H)
     unchanged = await app.fetch("v2ex-hot")  # 12 日 01:00：榜单没变，只续上在榜时间，不写快照
     assert unchanged.outcome is FetchOutcome.UNCHANGED
 
@@ -236,6 +240,37 @@ async def test_the_board_at_the_window_start_counts_as_part_of_the_window(app: T
     )
     assert [s.members[0].entry.title for s in digest.stories] == ["乙", "丙", "甲"]
     assert all(s.hours == pytest.approx(1.0) for s in digest.stories)
+
+
+async def test_a_stale_opening_does_not_fill_a_gap_before_unchanged_fetch(app: TestApp) -> None:
+    app.gateway.set_v2ex_board("甲", "乙", "丙")
+    await app.fetch("v2ex-hot")
+    app.clock.advance(9 * H)
+    await app.fetch("v2ex-hot")
+    tomorrow = day("2026-12-12")
+    scan = await SqlWindowQuery(app.engine).scan(start=tomorrow.start, end=tomorrow.end)
+    assert len(scan.entries) == 3
+    assert all(e.seen_from == T0 + 9 * H and e.present_seconds == 0 for e in scan.entries)
+
+
+async def test_midnight_replacement_and_disjoint_stays_are_clipped_per_span(app: TestApp) -> None:
+    tomorrow = day("2026-12-12")
+    for hour, titles in [
+        (-1, "甲乙丙"),
+        (0, "乙甲丙"),
+        (1, "乙丙丁"),
+        (9, "乙丙甲"),
+        (10, "乙丙甲"),
+    ]:
+        set_clock(app, tomorrow.start + hour * H)
+        app.gateway.set_v2ex_board(*titles)
+        await app.fetch("v2ex-hot")
+
+    scan = await SqlWindowQuery(app.engine).scan(start=tomorrow.start, end=tomorrow.end)
+    item = next(e for e in scan.entries if e.title == "甲")
+    assert item.best_rank == 2  # 昨晚的第一名在零点失效
+    assert item.present_seconds == 7200  # 00:00–01:00 和 09:00–10:00
+    assert item.seen_to == tomorrow.start + 10 * H
 
 
 async def test_an_item_absent_for_the_whole_window_is_not_part_of_it(app: TestApp) -> None:
@@ -305,7 +340,7 @@ async def test_an_edition_is_requested_claimed_written_and_published(app: TestAp
     stats = edition.stats
     assert stats is not None
     assert stats.selected == len(materials)
-    assert (stats.feeds, stats.sources, stats.snapshots) == (16, len(MANY), 6)
+    assert (stats.feeds, stats.sources, stats.snapshots) == (15, len(MANY), 6)
     assert stats.multi_source <= stats.stories
     assert sum(count for _, count in stats.rhythm) + stats.carried == stats.stories
     assert stats.bucket_seconds == 3600
@@ -378,6 +413,24 @@ async def test_without_a_model_the_edition_is_written_by_the_template(app: TestA
     progress = await app.container.editions.progress(edition.id)
     assert progress is not None
     assert progress.progress["steps"]["write"]["writer"] == "template"
+
+
+async def test_github_uses_the_matching_board_even_for_an_unfinished_week(app: TestApp) -> None:
+    set_clock(app, local(2026, 12, 7, 10))  # 周一，周报实际取材时长也不到一天
+    await ingest(app, ("github-trending-weekly",))
+    shelf = await app.container.browse_shelf.execute("source:github")
+    assert shelf.daily[-1].entries == 0 < shelf.weekly[-1].entries
+    with pytest.raises(RequestRefused):
+        await request(app, "source:github", DAILY, "2026-12-07")
+    await ingest(app, ("github-trending-daily",))
+    for kind, key in [(DAILY, "2026-12-07"), (WEEKLY, THIS_WEEK)]:
+        app.model.script(answer())
+        edition = await generate(app, "source:github", kind, key)
+        assert edition.status == EditionStatus.PUBLISHED
+        assert {a.feed_slug for m in edition.materials for a in m.story.appearances} == {
+            f"github-trending-{kind.value}"
+        }
+        assert all(m.story.daily_peaks for m in edition.materials)
 
 
 async def test_a_weekly_edition_builds_on_the_published_dailies(app: TestApp) -> None:

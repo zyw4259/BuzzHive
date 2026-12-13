@@ -8,6 +8,7 @@
 from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from buzzhive.content.facade import (
     FeedInfo,
@@ -18,6 +19,7 @@ from buzzhive.content.facade import (
 )
 from buzzhive.editorial.application.ports import Harvest
 from buzzhive.editorial.domain.material import Appearance, Candidate
+from buzzhive.editorial.domain.period import EditionKind, Period
 from buzzhive.editorial.domain.scope import Scope, ScopeInfo, ScopeKind
 
 CATEGORY_LABELS = {"general": "综合", "tech": "技术", "finance": "金融"}
@@ -37,9 +39,10 @@ _LABELS = {
 
 
 class ContentStorySource:
-    def __init__(self, stories: ListWindowStories, windows: WindowQuery) -> None:
+    def __init__(self, stories: ListWindowStories, windows: WindowQuery, tz: ZoneInfo) -> None:
         self._stories = stories
         self._windows = windows
+        self._tz = tz
 
     async def scopes(self) -> list[ScopeInfo]:
         feeds = await self._windows.feeds()
@@ -69,9 +72,13 @@ class ContentStorySource:
             ),
         ]
 
-    async def harvest(self, scope: Scope, start: datetime, end: datetime) -> Harvest:
+    async def harvest(self, scope: Scope, period: Period, cutoff: datetime) -> Harvest:
         digest = await self._stories.execute(
-            start=start, end=end, category=scope.category, source=scope.source
+            start=period.start,
+            end=cutoff,
+            category=scope.category,
+            source=scope.source,
+            day_bounds=(period.start, *(day.end for day in period.days(self._tz))),
         )
         return Harvest(
             feeds=len(digest.feeds),
@@ -81,9 +88,11 @@ class ContentStorySource:
         )
 
     async def coverage(
-        self, scope: Scope, windows: Sequence[tuple[datetime, datetime]]
+        self, scope: Scope, kind: EditionKind, windows: Sequence[tuple[datetime, datetime]]
     ) -> list[int]:
-        return await self._windows.coverage(windows, category=scope.category, source=scope.source)
+        return await self._windows.coverage(
+            windows, category=scope.category, source=scope.source, cadence=kind.value
+        )
 
 
 def _candidate(story: WindowStory) -> Candidate:
@@ -95,6 +104,7 @@ def _candidate(story: WindowStory) -> Candidate:
         hours=round(story.hours, 2),
         first_seen_at=story.first_seen_at,
         last_seen_at=story.last_seen_at,
+        daily_peaks=story.daily_peaks,
         appearances=tuple(_appearance(member) for member in story.members),
     )
 

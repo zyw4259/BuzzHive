@@ -13,7 +13,7 @@ from buzzhive.editorial.domain.material import Appearance, Dossier, Material
 from buzzhive.editorial.domain.period import EditionKind, day_label
 from buzzhive.editorial.domain.scope import ScopeKind
 
-PROMPT_VERSION = "2026-12-12.1"
+PROMPT_VERSION = "2026-12-13.1"
 
 EXCERPT_LIMIT = 160  # 摘要截到多少字
 TITLE_LIMIT = 90
@@ -30,7 +30,7 @@ SYSTEM = """\
 
 # 怎么写
 
-1. 先通读全部素材，找出主线：哪几件事其实是同一个话题，哪些事同时在几个平台发酵，哪些只在一个圈子里热。按话题分栏，不要按平台罗列，也不要把素材逐条复述一遍。
+1. 先通读全部素材，找出主线：哪几件事其实是同一个话题，哪些事在几个平台发酵，哪些只在一个圈子里热。按话题分栏，不要按平台罗列，也不要把素材逐条复述一遍。
 2. 每一栏讲清楚三件事：发生了什么（依据标题与摘要）；热到什么程度（位次、几个平台、在榜多久）；有什么值得注意的（不同平台的关注点有何不同，这件事与别的事有何关联）。
 3. 只写素材支持的内容。标题和摘要里没有的人名、数字、原因、结果，一律不写；不要用你记得的事实去补充或纠正素材。需要推测时写成推测的口气，例如「从标题看」「可能」。
 4. 每一句陈述后面都用方括号标出它依据的素材编号，例如 [S3] 或 [S3][S8]。找不到依据的句子不要写。数字只用素材里出现过的。
@@ -75,7 +75,7 @@ def instruction(dossier: Dossier) -> str:
             f"范围是{dossier.scope_label}领域的几个平台：留意同一件事在不同平台上的说法有何不同。"
         )
     else:
-        focus += "范围是全网：综合热点、技术、金融都要照顾到，同时出现在几个平台的事优先。"
+        focus += "范围是全网：兼顾素材中出现的各领域，多个平台关注的事优先。"
     return focus
 
 
@@ -102,20 +102,20 @@ def render_dossier(
         f"档期：{'日报' if dossier.period.kind is EditionKind.DAILY else '周报'}，"
         f"{dossier.period.label}（{state}）",
         f"概况：这段时间各榜单上共出现 {stats.stories} 件事，"
-        f"其中 {stats.multi_source} 件同时出现在不止一个平台。"
-        f"下面是按热度与在榜时长选出的 {len(dossier.materials)} 件，越靠前越受关注。",
+        f"其中 {stats.multi_source} 件在不止一个平台出现过。"
+        f"下面是兼顾领域和平台选出的 {len(dossier.materials)} 件，按刊期综合得分排序。",
         f"各平台上的事件数：{tallies}",
         "",
         instruction(dossier),
         "",
         "# 素材",
         "",
-        "热度是 0 到 100 的跨平台读数：三个平台同时排第一是 100。",
+        "热度是 0 到 100 的跨平台峰值估计：三个平台同时排第一是 100。平台数和各平台最高位次按整期统计，不代表同时发生。时长是有效观测区间的并集。未观测到不等于无人关注。",
         "",
         "<素材>",
     ]
     for material in dossier.materials:
-        lines.extend(_material(material))
+        lines.extend(_material(material, tz if dossier.period.kind is EditionKind.WEEKLY else None))
     lines.append("</素材>")
 
     if dossier.period.kind is EditionKind.WEEKLY:
@@ -126,13 +126,18 @@ def render_dossier(
     return "\n".join(lines)
 
 
-def _material(material: Material) -> list[str]:
+def _material(material: Material, weekly_tz: ZoneInfo | None) -> list[str]:
     story = material.story
     facts = [f"最高热度 {story.heat}"]
     if story.sources > 1:
         facts.append(f"{story.sources} 个平台")
     if story.hours >= 0.5:
         facts.append(f"在榜 {story.hours:.1f} 小时")
+    if weekly_tz and story.daily_peaks:
+        peaks = "、".join(
+            f"{at.astimezone(weekly_tz):%m-%d} {value}" for at, value in story.daily_peaks
+        )
+        facts.append(f"逐日峰值：{peaks}")
     lines = [f"[{material.ref}] {' · '.join(facts)}"]
     lines.extend(f"  - {_appearance(item)}" for item in story.appearances[:MAX_APPEARANCES])
     extra = len(story.appearances) - MAX_APPEARANCES
@@ -164,7 +169,12 @@ def _daily_thread(
     for day in dossier.period.days(tz):
         if day.start >= dossier.cutoff:
             break
-        fresh = [m for m in dossier.materials if day.start <= m.story.first_seen_at < day.end]
+        fresh = [
+            m
+            for m in dossier.materials
+            if day.start <= m.story.first_seen_at < day.end
+            and m.story.first_seen_at > dossier.period.start
+        ]
         if not fresh and day.key not in daily_notes:
             continue
         lines.append(f"{day_label(day.first_day)}：")

@@ -28,6 +28,7 @@ import {
   safeHref,
 } from "@/lib/format";
 import { isLate } from "@/lib/health";
+import { RANGES, type RangeKey } from "@/lib/time";
 import { type FeedIndex, indexFeeds, perSource, placeOf } from "@/lib/stories";
 import { useFlip } from "@/lib/useFlip";
 import { ReportButton } from "@/features/report/ReportButton";
@@ -62,12 +63,12 @@ const HEAT_WORDS: Record<string, string> = { 分: "得分", 播放: "播放量" 
 export function FeedBoard() {
   const { slug } = route.useParams();
   const navigate = route.useNavigate();
-  const { at, moment, now } = useBoards();
+  const { at, moment, now, range } = useBoards();
 
-  const board = useQuery(boardQuery(slug, at));
+  const board = useQuery(boardQuery(slug, at, range));
   const feeds = useQuery(feedsQuery());
   // 跨平台的标记要看全部领域：一条快讯也可能同时上了微博
-  const stories = useQuery(storiesQuery(at, undefined));
+  const stories = useQuery({ ...storiesQuery(at, undefined), enabled: !range });
 
   const feed = board.data?.feed;
   const status = feeds.data?.find((item) => item.slug === slug);
@@ -80,8 +81,8 @@ export function FeedBoard() {
     [feeds.data, source?.source_slug],
   );
   const cross = useMemo(
-    () => crossIndex(stories.data?.stories ?? []),
-    [stories.data],
+    () => crossIndex(range ? [] : stories.data?.stories ?? []),
+    [stories.data, range],
   );
   const index = useMemo(
     () => indexFeeds(stories.data?.feeds ?? []),
@@ -119,7 +120,7 @@ export function FeedBoard() {
   }
 
   const ranked = feed?.kind === "ranking";
-  const title = status?.section
+  const title = status?.section && !range
     ? `${status.source_name} 日榜前 10`
     : source?.name;
   function switchFeed(next: string) {
@@ -171,7 +172,7 @@ export function FeedBoard() {
               moment={moment.queried}
             />
           )}
-          {ranked && board.data && (
+          {ranked && board.data && !range && (
             <span className={styles.steps}>
               <Button
                 size="sm"
@@ -215,7 +216,7 @@ export function FeedBoard() {
       </header>
 
       {board.data && (
-        <Stats board={board.data} status={status} cross={cross} now={now} />
+        <Stats board={board.data} status={status} cross={cross} now={now} range={range} />
       )}
       <div className={styles.divide} />
 
@@ -238,7 +239,9 @@ export function FeedBoard() {
         />
       )}
 
-      {board.data && (
+      {board.data && range && board.data.entries.length === 0 ? (
+        <Notice title={`近 ${RANGES[range].label} 没有收录到内容`} />
+      ) : board.data && (
         <Entries
           board={board.data}
           reference={moment.queried ?? now}
@@ -272,7 +275,7 @@ function describeFetch(
     ? `最近一次抓取在 ${formatAgo(Date.parse(status.last_success_at), now)}`
     : "还没有成功抓取过";
   const every = `，${formatEvery(status.interval_sec)}一次`;
-  const newest = board?.feed.kind !== "ranking" ? board?.entries[0] : undefined;
+  const newest = board?.feed.kind !== "ranking" && board?.entries[0]?.hours == null ? board?.entries[0] : undefined;
   const latest = newest
     ? `；最新一条发于 ${formatMoment(Date.parse(newest.published_at ?? newest.first_seen_at), now)}`
     : "";
@@ -284,11 +287,13 @@ function Stats({
   status,
   cross,
   now,
+  range,
 }: {
   board: Board;
   status: FeedStatus | undefined;
   cross: ReadonlyMap<string, Story>;
   now: number;
+  range: RangeKey | undefined;
 }) {
   const ranked = board.feed.kind === "ranking";
   const fresh =
@@ -304,8 +309,9 @@ function Stats({
   return (
     <div className={styles.stats}>
       <span className={styles.stat}>
+        {range && `近 ${RANGES[range].label}`}
         <b className="tnum">{board.entries.length}</b>
-        {ranked ? "条在榜" : "条最新快讯"}
+        {range ? "条热门内容" : ranked ? "条在榜" : "条最新快讯"}
       </span>
       {ranked && board.captured_at && (
         <span className={styles.stat}>
@@ -327,7 +333,7 @@ function Stats({
       )}
       {ranked && label && (
         <span className={styles.stat}>
-          右边的数字是<b>{HEAT_WORDS[label] ?? label}</b>
+          右边的数字是<b>{range && "峰值"}{HEAT_WORDS[label] ?? label}</b>
         </span>
       )}
       {status && (
@@ -450,7 +456,8 @@ function EntryRow({
   const label = labelOf(entry.extra);
   const facts = factsOf(entry, feed.heat_label).slice(0, 4);
   const { title, excerpt } = textOf(entry);
-  const onBoardFor = reference - Date.parse(entry.first_seen_at);
+  const rolling = entry.hours != null;
+  const onBoardFor = entry.hours == null ? reference - Date.parse(entry.first_seen_at) : entry.hours * 3_600_000;
   const elsewhere = story
     ? perSource(story, feeds).filter(
         (place) => place.feed.source_slug !== feed.source_slug,
@@ -460,7 +467,7 @@ function EntryRow({
   return (
     <article className={styles.entry} data-surface>
       <div className={styles.lead}>
-        {ranked ? (
+        {ranked || rolling ? (
           <RankBadge rank={entry.rank ?? 0} top={(entry.rank ?? 99) <= 3} />
         ) : (
           <>
@@ -481,7 +488,8 @@ function EntryRow({
         </h3>
         {excerpt && <p className={styles.excerpt}>{excerpt}</p>}
         <p className={styles.meta}>
-          {ranked && <MovePill movement={movementOf(entry, board)} />}
+          {ranked && !rolling && <MovePill movement={movementOf(entry, board)} />}
+          {rolling && !ranked && <span>{formatMoment(timeOf(entry), reference)}</span>}
           {entry.author && (
             <span className={styles.author}>{entry.author}</span>
           )}
@@ -516,7 +524,7 @@ function EntryRow({
           {ranked &&
             entry.best_rank !== null &&
             entry.rank !== null &&
-            entry.best_rank < entry.rank && (
+            (rolling || entry.best_rank < entry.rank) && (
               <span className={styles.plain}>最高第 {entry.best_rank}</span>
             )}
           {elsewhere.length > 0 && (

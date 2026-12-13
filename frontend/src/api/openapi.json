@@ -516,6 +516,37 @@
         "operationId": "list_stories_api_v1_stories_get",
         "parameters": [
           {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "order",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "enum": [
+                "heat",
+                "new"
+              ],
+              "type": "string",
+              "default": "heat",
+              "title": "Order"
+            }
+          },
+          {
             "name": "category",
             "in": "query",
             "required": false,
@@ -551,6 +582,24 @@
               "title": "At"
             },
             "description": "回看的时刻（ISO 8601，带时区）；不给即当前"
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "滚动热榜：6、24 或 168 小时；与 at 互斥",
+              "title": "Hours"
+            },
+            "description": "滚动热榜：6、24 或 168 小时；与 at 互斥"
           }
         ],
         "responses": {
@@ -624,6 +673,24 @@
               "title": "At"
             },
             "description": "回看的时刻（ISO 8601，带时区）；不给即当前"
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "integer"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "滚动热榜：6、24 或 168 小时；与 at 互斥",
+              "title": "Hours"
+            },
+            "description": "滚动热榜：6、24 或 168 小时；与 at 互斥"
           }
         ],
         "responses": {
@@ -1138,6 +1205,17 @@
             "additionalProperties": true,
             "type": "object",
             "title": "Extra"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
           }
         },
         "type": "object",
@@ -2607,6 +2685,10 @@
             "type": "integer",
             "title": "Total"
           },
+          "multi_source": {
+            "type": "integer",
+            "title": "Multi Source"
+          },
           "counts": {
             "additionalProperties": {
               "type": "integer"
@@ -2634,6 +2716,7 @@
           "at",
           "category",
           "total",
+          "multi_source",
           "counts",
           "feeds",
           "stories"
@@ -2749,6 +2832,28 @@
           "score": {
             "type": "number",
             "title": "Score"
+          },
+          "hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Hours"
+          },
+          "peak_heat": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Heat"
           },
           "sources": {
             "type": "integer",

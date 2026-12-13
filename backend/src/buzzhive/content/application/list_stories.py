@@ -39,11 +39,13 @@ class StoryMember:
 @dataclass(frozen=True, slots=True)
 class Story:
     id: UUID
-    score: float  # 位次信号 R
+    score: float  # 实时榜为位次信号，滚动榜为窗口综合得分
     heat: int  # 0 到 100
     sources: int  # 出现在几个不同的数据源
     first_seen_at: datetime  # 最早出现在任一榜单上的时刻
     members: list[StoryMember]  # 按位次分从高到低
+    hours: float | None = None  # 仅滚动榜有在榜时长和峰值
+    peak_heat: int | None = None
 
 
 @dataclass(frozen=True, slots=True)

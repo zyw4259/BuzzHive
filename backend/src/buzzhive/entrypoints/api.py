@@ -10,7 +10,7 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import Depends, FastAPI, HTTPException, Query
@@ -72,6 +72,7 @@ class BoardEntryOut(BaseModel):
     first_seen_at: datetime
     best_rank: int | None
     extra: dict[str, Any]
+    hours: float | None = None
 
 
 class BoardOut(BaseModel):
@@ -104,7 +105,9 @@ class StoryMemberOut(BaseModel):
 class StoryOut(BaseModel):
     id: UUID  # 成员里最早入库的条目的 ID；同一件事在相邻时刻通常不变
     heat: int  # 跨平台热度，0 到 100
-    score: float  # 位次信号 R
+    score: float  # 实时位次分或滚动综合分
+    hours: float | None = None
+    peak_heat: int | None = None
     sources: int  # 出现在几个不同的数据源
     first_seen_at: datetime
     members: list[StoryMemberOut]  # 按位次分从高到低
@@ -114,6 +117,7 @@ class StoriesOut(BaseModel):
     at: datetime
     category: str | None
     total: int  # 全部领域合计的事件数
+    multi_source: int  # 所选领域跨平台事件数，分页前统计
     counts: dict[str, int]  # 各领域的事件数
     feeds: list[FeedRefOut]  # 参与合并的 Feed
     stories: list[StoryOut]  # 按热度从高到低
@@ -179,6 +183,8 @@ def _story_out(story: Story) -> StoryOut:
         id=story.id,
         heat=story.heat,
         score=story.score,
+        hours=story.hours,
+        peak_heat=story.peak_heat,
         sources=story.sources,
         first_seen_at=story.first_seen_at,
         members=[
@@ -200,14 +206,18 @@ def _story_out(story: Story) -> StoryOut:
     )
 
 
-def _stories_out(result: StoryList, at: datetime) -> StoriesOut:
+def _stories_out(result: StoryList, at: datetime, limit: int | None, newest: bool) -> StoriesOut:
+    stories = result.stories
+    if newest:
+        stories = sorted(stories, key=lambda s: s.first_seen_at, reverse=True)
     return StoriesOut(
         at=at,
         category=result.category,
         total=result.total,
+        multi_source=sum(s.sources > 1 for s in stories),
         counts=result.counts,
         feeds=[FeedRefOut.model_validate(feed, from_attributes=True) for feed in result.feeds],
-        stories=[_story_out(story) for story in result.stories],
+        stories=[_story_out(story) for story in stories[:limit]],
     )
 
 
@@ -225,6 +235,23 @@ def _moment(
 
 
 Moment = Annotated[datetime | None, Depends(_moment)]
+
+
+def _rolling_hours(
+    at: Moment,
+    hours: Annotated[
+        int | None, Query(description="滚动热榜：6、24 或 168 小时；与 at 互斥")
+    ] = None,
+) -> int | None:
+    if hours is not None:
+        if hours not in (6, 24, 168):
+            raise HTTPException(status_code=422, detail="热榜范围只支持 6、24 或 168 小时")
+        if at is not None:
+            raise HTTPException(status_code=422, detail="回看快照不能同时指定滚动范围")
+    return hours
+
+
+RollingHours = Annotated[int | None, Depends(_rolling_hours)]
 
 
 # ---------------------------------------------------------------- 应用
@@ -287,20 +314,35 @@ def create_app(container: Container | None = None, *, web_dir: Path | None = Non
     async def list_stories(
         c: ContainerDep,
         at: Moment,
+        hours: RollingHours,
+        limit: Annotated[int | None, Query(ge=1)] = None,
+        order: Literal["heat", "new"] = "heat",
         category: Annotated[
             str | None, Query(description="只看这个领域：general、tech 或 finance；不给即全部")
         ] = None,
     ) -> StoriesOut:
-        result = await c.list_stories.execute(at=at, category=category)
+        if hours is None:
+            result = await c.list_stories.execute(at=at, category=category)
+        else:
+            rolling = await c.rolling.stories(hours, category)
+            at, result = rolling if rolling else (None, None)
         if result is None:
             raise HTTPException(status_code=422, detail=f"没有这个领域：{category}")
-        return _stories_out(result, at or c.clock.now())
+        return _stories_out(result, at or c.clock.now(), limit, order == "new")
 
     @app.get("/api/v1/feeds/{slug}/board", tags=["热榜"], summary="单个榜单；带 at 参数即时光机")
     async def get_board(
-        slug: str, c: ContainerDep, at: Moment, limit: Annotated[int, Query(ge=1, le=100)] = 50
+        slug: str,
+        c: ContainerDep,
+        at: Moment,
+        hours: RollingHours,
+        limit: Annotated[int, Query(ge=1, le=100)] = 50,
     ) -> BoardOut:
-        view = await c.boards.board(slug, at=at, limit=limit)
+        view = (
+            await c.boards.board(slug, at=at, limit=limit)
+            if hours is None
+            else await c.rolling.board(slug, hours, limit)
+        )
         if view is None:
             raise HTTPException(status_code=404, detail=f"没有这个 Feed：{slug}")
         return _board_out(view)

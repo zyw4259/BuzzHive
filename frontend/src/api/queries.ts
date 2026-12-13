@@ -9,6 +9,7 @@
 import { keepPreviousData, queryOptions } from "@tanstack/react-query";
 
 import { RANGES, type RangeKey } from "@/lib/time";
+import type { StoryOrder } from "@/lib/stories";
 
 import { api } from "./client";
 
@@ -24,26 +25,43 @@ export const wallQuery = (at: string | undefined, limit = 10) =>
     placeholderData: keepPreviousData,
   });
 
-/** 各平台合成的一条主榜。category 不给就是全部领域。 */
-export const storiesQuery = (at: string | undefined, category: string | undefined) =>
-  queryOptions({
-    queryKey: ["stories", at ?? "live", category ?? "all"] as const,
-    queryFn: ({ signal }) => api.stories({ at, category }, signal),
+/** 每次取三屏。滚动榜由服务端先对全部候选排序，再取前 N 件。 */
+export const STORY_BATCH = 90;
+
+export function storiesQuery(
+  at: string | undefined,
+  category: string | undefined,
+  range?: RangeKey,
+  order: StoryOrder = "heat",
+  limit = STORY_BATCH,
+) {
+  const rolling = at ? undefined : range;
+  const sort = rolling ? order : "heat";
+  return queryOptions({
+    queryKey: ["stories", at ?? "live", category ?? "all", rolling, sort, rolling ? limit : null] as const,
+    queryFn: ({ signal }) =>
+      api.stories(rolling ? { hours: RANGES[rolling].hours, category, order, limit } : { at, category }, signal),
     staleTime: at ? FOREVER : MINUTE / 2,
     refetchInterval: at ? false : MINUTE,
-    // 换领域时不该先闪一下别的领域的内容；同一领域换时刻时才保留旧数据
-    placeholderData: (previous) => (previous?.category === (category ?? null) ? previous : undefined),
+    placeholderData: (previous, query) =>
+      previous?.category === (category ?? null) && query?.queryKey[3] === rolling && query?.queryKey[4] === sort
+        ? previous : undefined,
   });
+}
 
-export const boardQuery = (feed: string, at: string | undefined, limit = 50) =>
-  queryOptions({
-    queryKey: ["board", feed, at ?? "live", limit] as const,
-    queryFn: ({ signal }) => api.board(feed, { at, limit }, signal),
+export function boardQuery(feed: string, at: string | undefined, range?: RangeKey, limit = 50) {
+  const rolling = at ? undefined : range;
+  return queryOptions({
+    queryKey: ["board", feed, at ?? "live", rolling, limit] as const,
+    queryFn: ({ signal }) =>
+      api.board(feed, rolling ? { hours: RANGES[rolling].hours, limit } : { at, limit }, signal),
     staleTime: at ? FOREVER : MINUTE / 2,
     refetchInterval: at ? false : MINUTE,
     // 换了榜单就不该再显示上一个榜单的内容；同一个榜单换时刻时才保留旧数据
-    placeholderData: (previous) => (previous?.feed.slug === feed ? previous : undefined),
+    placeholderData: (previous, query) =>
+      previous?.feed.slug === feed && query?.queryKey[3] === rolling ? previous : undefined,
   });
+}
 
 export const timelineQuery = (range: RangeKey, feed?: string) =>
   queryOptions({
@@ -55,7 +73,6 @@ export const timelineQuery = (range: RangeKey, feed?: string) =>
       ),
     staleTime: MINUTE / 2,
     refetchInterval: MINUTE,
-    placeholderData: keepPreviousData,
   });
 
 export const feedsQuery = () =>

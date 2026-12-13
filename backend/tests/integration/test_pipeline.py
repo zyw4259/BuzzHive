@@ -584,6 +584,71 @@ async def test_http_api_stories_merges_one_story_across_platforms(app: TestApp) 
         assert naive.status_code == 422
 
 
+async def test_rolling_boards_have_distinct_windows_and_snapshot_mode(app: TestApp) -> None:
+    # T0 是当地 16 点，当前时刻为两天后 16:01。24 小时窗口必须包含前一晚。
+    for delta, titles in [(0, "甲乙丙"), (27, "丁戊己"), (21, "庚辛壬")]:
+        app.clock.advance(timedelta(hours=delta))
+        app.gateway.set_v2ex_board(*titles)
+        await app.fetch("v2ex-hot")
+    app.clock.advance(timedelta(minutes=1))
+    transport = httpx.ASGITransport(app=create_app(app.container))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        url = "/api/v1/stories"
+        feed = "/api/v1/feeds/v2ex-hot/board"
+        for hours, expected in [(6, "庚辛壬"), (24, "丁戊己庚辛壬"), (168, "甲乙丙丁戊己庚辛壬")]:
+            body = (await client.get(url, params={"hours": hours})).json()
+            assert body["total"] == body["counts"]["tech"] == len(expected)
+            assert {s["members"][0]["title"] for s in body["stories"]} == set(expected)
+            scores = [s["score"] for s in body["stories"]]
+            assert scores == sorted(scores, reverse=True)
+            assert all(s["hours"] == 0 and s["peak_heat"] for s in body["stories"])
+            board = (await client.get(feed, params={"hours": hours})).json()
+            assert {e["title"] for e in board["entries"]} == set(expected)
+            assert [e["rank"] for e in board["entries"]] == list(range(1, len(expected) + 1))
+            assert board["captured_at"] is None
+        assert (await client.get(url)).json()["total"] == 3
+        past = (await client.get(url, params={"at": T0.isoformat()})).json()
+        assert [s["members"][0]["title"] for s in past["stories"]] == list("甲乙丙")
+        for path in (url, feed):
+            for params in ({"hours": 12}, {"hours": 6, "at": T0.isoformat()}):
+                assert (await client.get(path, params=params)).status_code == 422
+        assert (await client.get(url, params={"hours": 6, "category": "bad"})).status_code == 422
+        assert (await client.get("/api/v1/feeds/bad/board?hours=6")).status_code == 404
+        newest = (await client.get(url, params={"hours": 24, "order": "new", "limit": 3})).json()
+        assert newest["total"] == 6
+        assert {s["members"][0]["title"] for s in newest["stories"]} == set("庚辛壬")
+        # 跨过窗口边界后应重新计算，不得永远用第一次的结果。
+        app.clock.advance(timedelta(hours=6))
+        assert (await client.get(url, params={"hours": 6})).json()["total"] == 0
+
+
+async def test_rolling_board_merges_then_counts_and_limits(app: TestApp) -> None:
+    await app.fetch("weibo-hot")
+    weibo = await app.container.boards.board("weibo-hot")
+    assert weibo is not None
+    title = weibo.entries[0].title
+    app.gateway.set_v2ex_board("甲", title, "乙")
+    await app.fetch("v2ex-hot")
+    app.clock.advance(timedelta(minutes=30))
+    await app.fetch("v2ex-hot")
+    app.clock.advance(timedelta(minutes=1))
+    transport = httpx.ASGITransport(app=create_app(app.container))
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        url = "/api/v1/stories?hours=6&limit=1"
+        merged = (await client.get(url)).json()
+        [top] = merged["stories"]
+        assert top["sources"] == 2
+        assert merged["multi_source"] == 1
+        assert top["hours"] == 0.5
+        assert merged["total"] == len(weibo.entries) + 2
+        tech = (await client.get(url + "&category=tech")).json()
+        assert tech["counts"] == merged["counts"]
+        assert tech["counts"]["tech"] == 3
+        assert tech["multi_source"] == 0
+        assert tech["stories"][0]["score"] < top["score"]
+        assert tech["stories"][0]["members"][0]["feed_slug"] == "v2ex-hot"
+
+
 async def test_api_also_serves_the_built_web_app(app: TestApp, tmp_path: Path) -> None:
     site = tmp_path / "dist"
     (site / "assets").mkdir(parents=True)

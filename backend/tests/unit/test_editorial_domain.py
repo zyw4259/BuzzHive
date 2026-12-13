@@ -5,7 +5,6 @@
 """
 
 import json
-import math
 from collections import Counter
 from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
@@ -44,8 +43,6 @@ from buzzhive.editorial.domain.edition import (
     Writer,
 )
 from buzzhive.editorial.domain.material import (
-    MIN_SOURCE_CAP,
-    SOURCE_SHARE,
     Candidate,
     WindowStats,
     material_limit,
@@ -263,10 +260,10 @@ CATEGORY_SOURCES = {
 }
 
 
-def in_order(sources: list[str]) -> list[Candidate]:
+def in_order(sources: list[str], *, base: float = 0) -> list[Candidate]:
     """按给定的先后造候选，排在前面的得分高。"""
     count = len(sources)
-    return [candidate(f"候选{i}", s, score=float(count - i)) for i, s in enumerate(sources)]
+    return [candidate(f"候选{i}", s, score=base + count - i) for i, s in enumerate(sources)]
 
 
 @given(
@@ -305,46 +302,43 @@ def test_a_single_source_simply_yields_the_top_of_the_list(
     widths=st.tuples(st.integers(2, 3), st.integers(2, 3), st.integers(2, 3)),
     rng=st.randoms(use_true_random=False),
 )
-def test_all_scope_shares_places_between_categories_and_caps_each_source(
+def test_all_scope_protects_top_scores_and_preserves_category_coverage(
     limit: int, widths: tuple[int, int, int], rng: Random
 ) -> None:
-    """每个领域有好几个平台、条目都足够时：领域之间平分名额，同一平台不超过上限。"""
+    """各领域都有大量分数相近的候选时，前半不动，领域保底只用后半。"""
     layout = {
         category: slugs[:width]
         for (category, slugs), width in zip(CATEGORY_SOURCES.items(), widths, strict=True)
     }
     pool = [slug for slugs in layout.values() for slug in slugs for _ in range(limit)]
     rng.shuffle(pool)
-    candidates = in_order(pool)
+    candidates = in_order(pool, base=len(pool))  # 所有来源都在调剂分数线以上
 
     picked = select(candidates, limit, by_category=True)
 
     assert len(picked) == limit
     per_category = Counter(story.lead.category for story in picked)
-    per_source = Counter(story.lead.source_slug for story in picked)
-    for category, slugs in layout.items():
-        quota = per_category[category]
-        assert limit // 3 <= quota <= limit // 3 + 1
-        # 一个平台至多占这一层平均份额的 1.5 倍，但至少能放两件
-        cap = max(MIN_SOURCE_CAP, math.ceil(SOURCE_SHARE * quota / len(slugs)))
-        assert all(per_source[slug] <= cap for slug in slugs), (quota, cap, per_source)
+    n = (limit + 1) // 2
+    assert picked[:n] == candidates[:n]
+    for category in layout:
+        assert per_category[category] >= limit // 6
 
 
 def test_a_slow_board_cannot_crowd_out_the_other_categories() -> None:
     # GitHub 的条目在榜一整天，得分全排在最前；不分领域的话快讯一件也进不来
     github = [candidate(f"仓库{i}", "github", score=100.0 - i) for i in range(30)]
-    weibo = [candidate(f"热搜{i}", "weibo", score=50.0 - i) for i in range(30)]
-    flashes = [candidate(f"快讯{i}", "sina-finance", score=20.0 - i) for i in range(30)]
+    weibo = [candidate(f"热搜{i}", "weibo", score=70.0 - i) for i in range(30)]
+    flashes = [candidate(f"快讯{i}", "sina-finance", score=40.0 - i) for i in range(30)]
     candidates = github + weibo + flashes
 
     flat = Counter(s.lead.category for s in select(candidates, 30, by_category=False))
     layered = Counter(s.lead.category for s in select(candidates, 30, by_category=True))
 
     assert flat["finance"] == 0
-    assert layered == {"tech": 10, "general": 10, "finance": 10}
+    assert layered == {"tech": 15, "general": 10, "finance": 5}
 
 
-def test_places_a_category_cannot_fill_go_to_the_next_best() -> None:
+def test_a_category_cannot_displace_a_much_stronger_story() -> None:
     tech = [
         candidate(f"技术{i}", "github" if i % 2 else "v2ex", score=100.0 - i) for i in range(40)
     ]
@@ -352,8 +346,13 @@ def test_places_a_category_cannot_fill_go_to_the_next_best() -> None:
 
     picked = select(tech + finance, 20, by_category=True)
 
-    # 金融只有一件：它的另外九个名额按得分补给技术
-    assert picked == [*tech[:19], *finance]
+    assert picked == tech[:20]
+
+
+def test_platform_cap_is_soft_and_never_removes_the_protected_leaders() -> None:
+    items = in_order(["weibo"] * 20 + ["zhihu"] * 20 + ["baidu"] * 20, base=60)
+    picked = select(items, 10, by_category=False)
+    assert picked == items[:5] + items[20:25]
 
 
 def test_selection_is_reproducible() -> None:

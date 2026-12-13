@@ -1,5 +1,16 @@
 .card {
+  container-type: inline-size;
   padding: 15px 16px 12px;
+}
+
+@container (width < 310px) {
+  .card[data-live="true"] .state {
+    display: none;
+  }
+
+  .top [role="radiogroup"] {
+    width: 100%;
+  }
 }
 
 .top {

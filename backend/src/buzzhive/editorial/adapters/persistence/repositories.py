@@ -446,6 +446,7 @@ def _material_to_json(material: Material) -> dict[str, Any]:
         "hours": story.hours,
         "first_seen_at": story.first_seen_at.isoformat(),
         "last_seen_at": story.last_seen_at.isoformat(),
+        "daily_peaks": [[at.isoformat(), peak] for at, peak in story.daily_peaks],
         "appearances": [
             {
                 "source_slug": item.source_slug,
@@ -483,6 +484,9 @@ def _material_from_json(data: Mapping[str, Any]) -> Material:
             hours=data["hours"],
             first_seen_at=datetime.fromisoformat(data["first_seen_at"]),
             last_seen_at=datetime.fromisoformat(data["last_seen_at"]),
+            daily_peaks=tuple(
+                (datetime.fromisoformat(at), peak) for at, peak in data.get("daily_peaks", ())
+            ),
             appearances=tuple(
                 Appearance(
                     source_slug=item["source_slug"],

@@ -9,7 +9,7 @@ from uuid import UUID
 
 from buzzhive.editorial.domain.edition import Edition, Report, ReportInfo
 from buzzhive.editorial.domain.material import Candidate
-from buzzhive.editorial.domain.period import EditionKind
+from buzzhive.editorial.domain.period import EditionKind, Period
 from buzzhive.editorial.domain.report import ReportDocument
 from buzzhive.editorial.domain.scope import Scope, ScopeInfo
 from buzzhive.shared.events import DomainEvent
@@ -90,12 +90,12 @@ class StorySource(Protocol):
         """全部可选的范围：全网、各领域、各平台。"""
         ...
 
-    async def harvest(self, scope: Scope, start: datetime, end: datetime) -> Harvest:
-        """范围内、[start, end) 窗口内的全部事件。"""
+    async def harvest(self, scope: Scope, period: Period, cutoff: datetime) -> Harvest:
+        """刊期内、截至 cutoff 前的全部事件。"""
         ...
 
     async def coverage(
-        self, scope: Scope, windows: Sequence[tuple[datetime, datetime]]
+        self, scope: Scope, kind: EditionKind, windows: Sequence[tuple[datetime, datetime]]
     ) -> list[int]:
         """每个窗口内有多少条目在榜，用来判断那段时间有没有数据。"""
         ...

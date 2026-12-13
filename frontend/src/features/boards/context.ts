@@ -1,6 +1,7 @@
 import { createContext, useContext } from "react";
 
 import type { Category } from "@/lib/board";
+import type { RangeKey } from "@/lib/time";
 
 /** 热榜外层传给两个视图的东西：正在看的时刻、当前时间、所选领域。 */
 export interface BoardsState {
@@ -8,6 +9,8 @@ export interface BoardsState {
   moment: { shown: number | null; queried: number | null; set: (time: number | null) => void };
   /** 查询用的时刻参数；undefined 表示现在 */
   at: string | undefined;
+  /** 快照回看和实时榜均不应用滚动窗口。 */
+  range: RangeKey | undefined;
   now: number;
   /** undefined 表示全网 */
   cat: Category | undefined;

@@ -3,7 +3,8 @@ import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import type { Board } from "@/api/client";
-import { storiesQuery, wallQuery } from "@/api/queries";
+import { storiesQuery, STORY_BATCH, wallQuery } from "@/api/queries";
+import { RANGES } from "@/lib/time";
 import { indexFeeds, sortStories, type StoryOrder } from "@/lib/stories";
 import { useFlip } from "@/lib/useFlip";
 import { ReportButton } from "@/features/report/ReportButton";
@@ -29,12 +30,16 @@ const PAGE = 30;
 
 /** 主榜：各平台合在一起，同一件事只出现一次，按跨平台热度排序。 */
 export function MergedBoard() {
-  const { at, cat, moment } = useBoards();
+  const { at, cat, moment, range } = useBoards();
   const search = route.useSearch();
   const navigate = route.useNavigate();
   const order: StoryOrder = search.sort === "new" ? "new" : "heat";
 
-  const stories = useQuery(storiesQuery(at, cat));
+  const listKey = `${cat ?? "all"}:${order}:${range ?? "snapshot"}`;
+  const [paging, setPaging] = useState({ key: listKey, count: PAGE });
+  const count = paging.key === listKey ? paging.count : PAGE;
+  const limit = Math.ceil(count / STORY_BATCH) * STORY_BATCH;
+  const stories = useQuery(storiesQuery(at, cat, range, order, limit));
   const wall = useQuery(wallQuery(at));
 
   useEffect(() => {
@@ -46,8 +51,8 @@ export function MergedBoard() {
     [stories.data],
   );
   const list = useMemo(
-    () => sortStories(stories.data?.stories ?? [], order),
-    [stories.data, order],
+    () => range ? stories.data?.stories ?? [] : sortStories(stories.data?.stories ?? [], order),
+    [stories.data, order, range],
   );
   const boards = useMemo(
     () =>
@@ -57,10 +62,7 @@ export function MergedBoard() {
     [wall.data],
   );
 
-  // 换领域或排序时，回到只显示前 30 条
-  const listKey = `${cat ?? "all"}:${order}`;
-  const [paging, setPaging] = useState({ key: listKey, count: PAGE });
-  const count = paging.key === listKey ? paging.count : PAGE;
+  const total = (cat ? stories.data?.counts[cat] : stories.data?.total) ?? list.length;
   const [open, setOpen] = useState<ReadonlySet<string>>(() => new Set());
 
   const visible = list.slice(0, count);
@@ -98,7 +100,7 @@ export function MergedBoard() {
         />
         <div className={styles.tools}>
           <ReportButton scope={{ cat }} moment={moment.queried} compact />
-          <HeatHelp sample={sample} feeds={feeds} />
+          <HeatHelp sample={sample} feeds={feeds} range={range} />
         </div>
       </div>
 
@@ -124,7 +126,10 @@ export function MergedBoard() {
         </Notice>
       )}
 
-      {stories.data && list.length === 0 && (
+      {stories.data && list.length === 0 && range && (
+        <Notice title={`近 ${RANGES[range].label} 没有收录到内容`} />
+      )}
+      {stories.data && list.length === 0 && !range && (
         <Notice
           title={
             moment.queried === null
@@ -167,16 +172,17 @@ export function MergedBoard() {
         </ol>
       )}
 
-      {count < list.length && (
+      {(count < total || stories.isPlaceholderData && list.length < count) && (
         <button
           type="button"
           className={styles.more}
+          disabled={stories.isPlaceholderData}
           onClick={() => {
             setPaging({ key: listKey, count: count + PAGE });
           }}
         >
-          再看 {Math.min(PAGE, list.length - count)} 条
-          <span className="tnum">还有 {list.length - count} 条</span>
+          {stories.isPlaceholderData ? "正在加载…" : `再看 ${String(Math.min(PAGE, total - count))} 条`}
+          <span className="tnum">还有 {total - visible.length} 条</span>
         </button>
       )}
     </>

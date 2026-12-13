@@ -120,6 +120,49 @@ def test_cluster_keeps_one_item_on_two_boards_together() -> None:
     assert groups == [[0, 1]]
 
 
+@given(
+    st.lists(
+        st.tuples(
+            st.integers(0, 9),
+            st.sampled_from("abc"),
+            st.sampled_from(
+                [
+                    "快讯：全市公园免费开放",
+                    "全市公园免费开放",
+                    "今年全市公园免费开放",
+                    "北方大风气温降低",
+                    "南方大风气温降低",
+                    "另一个完全不同的标题",
+                    "热",
+                ]
+            ),
+            st.integers(0, 6),
+        ),
+        max_size=30,
+    )
+)
+def test_indexed_cluster_matches_exhaustive_greedy_search(
+    raw: list[tuple[int, str, str, int]],
+) -> None:
+    items = [(key, fp(title, source, str(url))) for key, source, title, url in raw]
+    expected: list[list[int]] = []
+    seen: dict[int, int] = {}
+    for i, (key, fingerprint) in enumerate(items):
+        if key not in seen:
+            seen[key] = next(
+                (
+                    n
+                    for n, group in enumerate(expected)
+                    if any(same_story(fingerprint, items[j][1]) for j in group)
+                ),
+                len(expected),
+            )
+            if seen[key] == len(expected):
+                expected.append([])
+        expected[seen[key]].append(i)
+    assert cluster(items) == expected
+
+
 def test_cluster_joins_the_earliest_matching_story_and_never_bridges_two() -> None:
     title = "华为今年营收有望首次突破万亿元，昇腾发货量已超百万"
     items = [

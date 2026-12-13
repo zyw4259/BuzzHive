@@ -368,6 +368,8 @@ export interface components {
             extra: {
                 [key: string]: unknown;
             };
+            /** Hours */
+            hours?: number | null;
         };
         /** BoardOut */
         BoardOut: {
@@ -884,6 +886,8 @@ export interface components {
             category: string | null;
             /** Total */
             total: number;
+            /** Multi Source */
+            multi_source: number;
             /** Counts */
             counts: {
                 [key: string]: number;
@@ -937,6 +941,10 @@ export interface components {
             heat: number;
             /** Score */
             score: number;
+            /** Hours */
+            hours?: number | null;
+            /** Peak Heat */
+            peak_heat?: number | null;
             /** Sources */
             sources: number;
             /**
@@ -1373,10 +1381,14 @@ export interface operations {
     list_stories_api_v1_stories_get: {
         parameters: {
             query?: {
+                limit?: number | null;
+                order?: "heat" | "new";
                 /** @description 只看这个领域：general、tech 或 finance；不给即全部 */
                 category?: string | null;
                 /** @description 回看的时刻（ISO 8601，带时区）；不给即当前 */
                 at?: string | null;
+                /** @description 滚动热榜：6、24 或 168 小时；与 at 互斥 */
+                hours?: number | null;
             };
             header?: never;
             path?: never;
@@ -1410,6 +1422,8 @@ export interface operations {
                 limit?: number;
                 /** @description 回看的时刻（ISO 8601，带时区）；不给即当前 */
                 at?: string | null;
+                /** @description 滚动热榜：6、24 或 168 小时；与 at 互斥 */
+                hours?: number | null;
             };
             header?: never;
             path: {

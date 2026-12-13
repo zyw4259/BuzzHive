@@ -7,7 +7,10 @@ import { Skeleton } from "@/ui/Skeleton";
 import { DotClock } from "./DotClock";
 import styles from "./TimeCard.module.css";
 
-const RANGE_OPTIONS = RANGE_KEYS.map((key) => ({ value: key, label: RANGES[key].label }));
+const RANGE_OPTIONS = [
+  { value: "live", label: "实时" } as const,
+  ...RANGE_KEYS.map((key) => ({ value: key, label: RANGES[key].label })),
+];
 
 interface TimeCardProps {
   /** 正在看的时刻；null 表示「现在」 */
@@ -18,8 +21,8 @@ interface TimeCardProps {
   timeline: Timeline | undefined;
   /** 是否还在取。取失败了就留一块空白，不再显示加载中的样子 */
   loading: boolean;
-  range: RangeKey;
-  onRange: (range: RangeKey) => void;
+  range: RangeKey | undefined;
+  onRange: (range: RangeKey | undefined) => void;
 }
 
 /**
@@ -36,10 +39,11 @@ export function TimeCard({ moment, now, onChange, timeline, loading, range, onRa
       <div className={styles.top}>
         <p className={styles.state}>
           <span className={styles.lamp} aria-hidden="true" />
-          {live ? "现在" : "回看"}
+          {live ? "热榜" : "回看"}
         </p>
         {live ? (
-          <Segmented size="xs" label="时间线的跨度" options={RANGE_OPTIONS} value={range} onChange={onRange} />
+          <Segmented size="xs" label="热榜时间范围" options={RANGE_OPTIONS} value={range ?? "live"}
+            onChange={(value) => { onRange(value === "live" ? undefined : value); }} />
         ) : (
           <button
             type="button"

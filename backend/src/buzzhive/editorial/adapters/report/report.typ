@@ -602,9 +602,9 @@
   rule()
   row(
     {
-      side-label[热度前#if data.hottest.len() >= 10 [十] else [列]]
+      side-label[入选素材热度前#if data.hottest.len() >= 10 [十] else [列]]
       v(10pt)
-      side-note[统一读数，三个平台同时排第一记为 100。这一期共 #data.stats.sources 个平台、#num(data.stats.stories) 件事上榜，其中 #num(data.stats.multi_source) 件同时出现在不止一个平台。各#data.stats.bar_unit;新出现的事件数#if data.stats.peak != "" [，最多的是#date(data.stats.peak)的 #num(data.stats.peak_value) 件]。#if data.stats.carried > 0 [另有 #num(data.stats.carried) 件在#if data.kind == "daily" [这一天] else [这一周]开始时已经在榜上。]]
+      side-note[按观测估算峰值，三个平台同时排第一记为 100。这一期共 #data.stats.sources 个平台、#num(data.stats.stories) 件事上榜，其中 #num(data.stats.multi_source) 件在多个平台出现过。各#data.stats.bar_unit;新出现的事件数#if data.stats.peak != "" [，最多的是#date(data.stats.peak)的 #num(data.stats.peak_value) 件]。#if data.stats.carried > 0 [另有 #num(data.stats.carried) 件在#if data.kind == "daily" [这一天] else [这一周]开始时已经在榜上。]]
     },
     {
       for (i, ref) in data.hottest.enumerate() {
@@ -653,7 +653,7 @@
   {
     side-label[素材索引]
     v(10pt)
-    side-note[这一期按规则选出的 #data.materials.len() 件事，越靠前越受关注。正文里的上标数字指向这里；标题与平台名点开是原文，右边是热度。颜色浅的是正文没有用到的。]
+    side-note[入选的 #data.materials.len() 件事按综合得分排列，右边是峰值热度。正文里的上标数字指向这里；标题与平台名点开是原文。颜色浅的是正文没有用到的。]
   },
   { for item in data.materials { index-row(item) } },
 )
@@ -669,7 +669,7 @@
         set par(justify: true, leading: 5.6pt, first-line-indent: 0pt)
         serif(size: 8.8pt, fill: soft)[#text(weight: "bold", fill: ink, name)#h(0.8em)#body]
       })
-      step("规则选稿")[把这段时间各榜单上的条目聚成事件，按位次、出现的平台数和在榜时长排序，选出最受关注的几十件。同样的数据选两次，结果一样。]
+      step("规则选稿")[按峰值热度、各时段位次和平台覆盖计算日得分，周报再汇总各天表现。选稿优先保留高分事件，兼顾不同领域和平台。]
       v(8pt)
       step(if data.by_model { "模型撰写" } else { "模板撰写" })[
         #if data.by_model [#data.writer 只拿到这些素材的标题、平台摘要和榜单数据，把它们归纳成几个话题写成文章。它没有读原文，可能有错。] else [这一版没有用上模型，按固定句式把素材列了出来。]

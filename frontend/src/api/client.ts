@@ -106,16 +106,18 @@ export const api = {
   wall: (args: { at?: string | undefined; limit?: number }, signal?: AbortSignal) =>
     request<Wall>("/api/v1/wall", { params: { at: args.at, limit: args.limit }, signal }),
 
-  stories: (args: { at?: string | undefined; category?: string | undefined }, signal?: AbortSignal) =>
-    request<Stories>("/api/v1/stories", { params: { at: args.at, category: args.category }, signal }),
+  stories: (
+    args: { at?: string | undefined; category?: string | undefined; hours?: number; order?: "heat" | "new"; limit?: number },
+    signal?: AbortSignal,
+  ) => request<Stories>("/api/v1/stories", { params: args, signal }),
 
   board: (
     feed: string,
-    args: { at?: string | undefined; limit?: number },
+    args: { at?: string | undefined; limit?: number; hours?: number },
     signal?: AbortSignal,
   ) =>
     request<Board>(`/api/v1/feeds/${slug(feed)}/board`, {
-      params: { at: args.at, limit: args.limit },
+      params: args,
       signal,
     }),
 

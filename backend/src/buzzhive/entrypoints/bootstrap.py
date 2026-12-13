@@ -20,6 +20,7 @@ from buzzhive.content.application.ingest_entries import CONSUMER as INGEST_CONSU
 from buzzhive.content.application.ingest_entries import IngestEntries
 from buzzhive.content.application.list_stories import ListStories
 from buzzhive.content.application.ports import BoardQuery
+from buzzhive.content.application.rolling_boards import RollingBoards
 from buzzhive.content.application.window_stories import ListWindowStories
 from buzzhive.content.events import ItemsIngested
 from buzzhive.editorial.adapters.content_gateway import ContentStorySource
@@ -91,6 +92,7 @@ class Container:
     fetch_feed: FetchFeed
     preview_feed: PreviewFeed
     list_stories: ListStories
+    rolling: RollingBoards
     # 解读
     model: LanguageModel
     editorial_tz: ZoneInfo
@@ -161,7 +163,8 @@ def build_container(
     bus.register(EditionPublished)  # 订阅方（为订阅生成简报）在后续阶段接入
     tz = ZoneInfo(settings.editorial_timezone)
     windows = SqlWindowQuery(engine)
-    stories = ContentStorySource(ListWindowStories(windows), windows)
+    window_stories = ListWindowStories(windows)
+    stories = ContentStorySource(window_stories, windows, tz)
     model = model or _build_model(settings)
     renderer = renderer or _build_renderer(settings)
 
@@ -194,6 +197,7 @@ def build_container(
         ),
         preview_feed=PreviewFeed(catalog=catalog, registry=registry, gateway=gateway, clock=clock),
         list_stories=ListStories(boards),
+        rolling=RollingBoards(window_stories, clock),
         model=model,
         editorial_tz=tz,
         stories=stories,

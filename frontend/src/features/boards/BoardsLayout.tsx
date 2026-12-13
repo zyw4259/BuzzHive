@@ -1,11 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { getRouteApi, Outlet, useParams } from "@tanstack/react-router";
+import { getRouteApi, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
 import { feedsQuery, storiesQuery, timelineQuery, wallQuery } from "@/api/queries";
 import { formatDay, formatClock, formatSpanShort } from "@/lib/format";
 import { useMoment, useNow } from "@/lib/hooks";
-import { buildTimeline, DEFAULT_RANGE, fromParam, toParam } from "@/lib/time";
+import { buildTimeline, DEFAULT_TIMELINE_RANGE, fromParam, RANGES, toParam } from "@/lib/time";
 import { Icon } from "@/ui/Icon";
 
 import styles from "./BoardsLayout.module.css";
@@ -23,10 +23,11 @@ const route = getRouteApi("/boards");
  */
 export function BoardsLayout() {
   const search = route.useSearch();
-  const navigate = route.useNavigate();
   const { slug } = useParams({ strict: false });
+  // 时间控件只改查询参数，不能把当前平台页导航回外层路由的根路径。
+  const navigate = useNavigate({ from: slug === undefined ? "/" : "/feeds/$slug" });
   const now = useNow();
-  const range = search.range ?? DEFAULT_RANGE;
+  const timelineRange = search.range ?? DEFAULT_TIMELINE_RANGE;
   const cat = search.cat;
 
   const commit = useCallback(
@@ -42,12 +43,13 @@ export function BoardsLayout() {
   const moment = useMoment(fromParam(search.at), commit);
   const at = moment.queried === null ? undefined : toParam(moment.queried);
 
-  const stories = useQuery(storiesQuery(at, cat));
+  const range = at ? undefined : search.range;
+  const stories = useQuery(storiesQuery(at, cat, range, search.sort));
   const wall = useQuery(wallQuery(at));
   const feeds = useQuery(feedsQuery());
   // 地址里的榜单不存在时，时间线退回全站的，回看仍然可用
   const known = slug !== undefined && (feeds.data?.some((feed) => feed.slug === slug) ?? true);
-  const timelineData = useQuery(timelineQuery(range, known ? slug : undefined));
+  const timelineData = useQuery(timelineQuery(timelineRange, known ? slug : undefined));
   const timeline = useMemo(
     () => (timelineData.data ? buildTimeline(timelineData.data) : undefined),
     [timelineData.data],
@@ -55,8 +57,8 @@ export function BoardsLayout() {
 
   const { shown, queried, set } = moment;
   const state = useMemo<BoardsState>(
-    () => ({ moment: { shown, queried, set }, at, now, cat }),
-    [shown, queried, set, at, now, cat],
+    () => ({ moment: { shown, queried, set }, at, now, cat, range }),
+    [shown, queried, set, at, now, cat, range],
   );
   const live = moment.shown === null;
 
@@ -64,8 +66,8 @@ export function BoardsLayout() {
     const data = stories.data;
     if (!data) return null;
     const platforms = new Set(data.feeds.map((feed) => feed.source_slug)).size;
-    const multi = data.stories.filter((story) => story.sources > 1).length;
-    return { platforms, count: data.stories.length, multi };
+    const count = data.category === null ? data.total : data.counts[data.category] ?? 0;
+    return { platforms, count, multi: data.multi_source };
   }, [stories.data]);
 
   return (
@@ -77,10 +79,10 @@ export function BoardsLayout() {
             <p className={styles.sub}>
               {summary ? (
                 <>
-                  {summary.platforms} 个平台{live ? "此刻" : "那时"}在榜的{" "}
+                  {summary.platforms} 个平台{range ? `近 ${RANGES[range].label}收录的` : live ? "此刻在榜的" : "那时在榜的"}{" "}
                   <b className="tnum">{summary.count}</b> 件事，其中{" "}
                   <b className={`${styles.amber ?? ""} tnum`}>{summary.multi}</b>{" "}
-                  件同时出现在几个平台。
+                  件{range ? "在多个平台出现过" : "同时出现在几个平台"}。
                 </>
               ) : (
                 " "
@@ -92,7 +94,7 @@ export function BoardsLayout() {
               onChange={(next) => {
                 void navigate({
                   to: "/",
-                  search: { at: search.at, range: search.range, cat: next === "all" ? undefined : next },
+                  search: { ...search, cat: next === "all" ? undefined : next },
                   resetScroll: false,
                 });
               }}
@@ -104,10 +106,10 @@ export function BoardsLayout() {
             onChange={moment.set}
             timeline={timeline}
             loading={timelineData.isPending}
-            range={range}
+            range={search.range}
             onRange={(next) => {
               void navigate({
-                search: (current) => ({ ...current, range: next === DEFAULT_RANGE ? undefined : next }),
+                search: (current) => ({ ...current, range: next }),
                 replace: true,
                 resetScroll: false,
               });
@@ -143,6 +145,7 @@ export function BoardsLayout() {
             <Outlet />
           </section>
           <Rail
+            rolling={range !== undefined}
             boards={wall.data?.boards}
             feeds={feeds.data}
             cat={cat}

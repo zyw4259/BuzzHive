@@ -110,6 +110,7 @@ class BoardEntry:
     first_seen_at: datetime
     best_rank: int | None
     extra: dict[str, Any]
+    hours: float | None = None  # 滚动榜内的有效在榜时长
 
 
 @dataclass(frozen=True, slots=True)
@@ -174,6 +175,15 @@ class BoardQuery(Protocol):
 
 
 @dataclass(frozen=True, slots=True)
+class RankSpan:
+    """一次观测支持的位次区间 [start, end)；末次观测可能只有一个时点。"""
+
+    start: datetime
+    end: datetime
+    rank: int
+
+
+@dataclass(frozen=True, slots=True)
 class WindowEntry:
     """一个条目在某个榜单上、某段时间窗口内的表现。"""
 
@@ -189,8 +199,12 @@ class WindowEntry:
     peak_heat: float | None  # 窗口内平台热度的峰值
     seen_from: datetime  # 窗口内最早在榜的时刻
     seen_to: datetime  # 窗口内最晚在榜的时刻
-    # 窗口内在榜的总时长（秒），按快照逐段累计：中途离榜的那段不算。流型没有这个概念，为 None
-    present_seconds: float | None = None
+    spans: tuple[RankSpan, ...] = ()  # 流型没有位次区间
+    author: str | None = None
+
+    @property
+    def present_seconds(self) -> float:
+        return sum((span.end - span.start).total_seconds() for span in self.spans)
 
 
 @dataclass(frozen=True, slots=True)
@@ -214,12 +228,14 @@ class WindowQuery(Protocol):
         end: datetime,
         category: str | None = None,
         source: str | None = None,
+        cadence: str | None = None,
+        feed_slug: str | None = None,
     ) -> WindowScan:
         """[start, end) 内各榜单上出现过的条目。category、source 用来限定范围，都不给即全部。
 
         榜单型：窗口内在榜的条目，位次取窗口内的最高位次；窗口开始那一刻的榜单
         （开始之前最近的一份快照）也算在内。流型：窗口内第一次见到的条目。
-        与主榜一样不含板块分榜。
+        仅显式指定 feed_slug 时查询该榜（包括板块分榜），否则与主榜一样不含板块分榜。
         """
         ...
 
@@ -229,6 +245,7 @@ class WindowQuery(Protocol):
         *,
         category: str | None = None,
         source: str | None = None,
+        cadence: str | None = None,
     ) -> list[int]:
         """每个窗口内在榜的条目数，顺序与 windows 一致。用来判断某一天、某一周有没有数据。"""
         ...

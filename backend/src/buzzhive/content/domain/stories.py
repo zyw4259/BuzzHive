@@ -10,7 +10,7 @@
 import hashlib
 import math
 import unicodedata
-from collections import defaultdict
+from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import Self
@@ -132,17 +132,40 @@ def cluster(items: Sequence[tuple[Hashable, Fingerprint]]) -> list[list[int]]:
     groups: list[list[int]] = []
     group_of: list[int] = []  # 条目下标 → 事件序号
     by_key: dict[Hashable, int] = {}
-    by_url: defaultdict[str, list[int]] = defaultdict(list)
+    by_url: defaultdict[str, dict[str, int]] = defaultdict(dict)
+    by_block: defaultdict[tuple[int, int], list[int]] = defaultdict(list)
     by_gram: defaultdict[str, list[int]] = defaultdict(list)
+    by_prefix: defaultdict[str, list[int]] = defaultdict(list)
+    frequencies = Counter(gram for _, f in items for gram in f.grams)
 
     for index, (key, fingerprint) in enumerate(items):
+        # 包含度命中时，短标题的 n 个二元组最多丢 n-required 个。因此它最稀有的
+        # n-required+1 个中至少有一个在长标题里。两种长短顺序都要查。
+        grams = fingerprint.grams
+        required = max(MIN_SHARED, math.ceil(CONTAINMENT * len(grams)))
+        prefix = (
+            sorted(grams, key=frequencies.__getitem__)[: len(grams) - required + 1]
+            if len(grams) >= required
+            else []
+        )
+        # 汉明距离至多 3 的两个指纹，四个 16 位块里至少有一块完全相同。
+        blocks = (
+            []
+            if fingerprint.simhash is None
+            else [(shift, (fingerprint.simhash >> shift) & 0xFFFF) for shift in range(0, 64, 16)]
+        )
+        urls = by_url[fingerprint.url]
         found = by_key.get(key)
         if found is None:
-            # 候选只看链接相同、或至少共享一个二元组的条目：标题相近的两条必然共享二元组
-            candidates = set(by_url.get(fingerprint.url, ()))
-            for gram in fingerprint.grams:
+            candidates: set[int] = set()
+            for block in blocks:
+                candidates.update(by_block.get(block, ()))
+            for gram in prefix:
                 candidates.update(by_gram.get(gram, ()))
-            matched = [group_of[i] for i in candidates if same_story(fingerprint, items[i][1])]
+            for gram in grams:
+                candidates.update(by_prefix.get(gram, ()))
+            matched = [group for source, group in urls.items() if source != fingerprint.source]
+            matched.extend(group_of[i] for i in candidates if same_story(fingerprint, items[i][1]))
             found = min(matched, default=None)
         if found is None:
             found = len(groups)
@@ -150,8 +173,13 @@ def cluster(items: Sequence[tuple[Hashable, Fingerprint]]) -> list[list[int]]:
         groups[found].append(index)
         group_of.append(found)
         by_key.setdefault(key, found)
-        by_url[fingerprint.url].append(index)
-        for gram in fingerprint.grams:
+        # 快讯的上千条记录可能共用频道链接，各来源只需要保留最早匹配的事件。
+        urls[fingerprint.source] = min(found, urls.get(fingerprint.source, found))
+        for block in blocks:
+            by_block[block].append(index)
+        for gram in prefix:
+            by_prefix[gram].append(index)
+        for gram in grams:
             by_gram[gram].append(index)
     return groups
 
@@ -179,20 +207,3 @@ def fused_score(scores: Iterable[tuple[str, float]]) -> float:
 def heat(score: float) -> int:
     """位次信号换算成 0 到 100 的热度。三个平台同时第一是 100，超过也记 100。"""
     return round(100 * min(1.0, score / REFERENCE))
-
-
-# 在榜满多少小时，时长的加成封顶（得分翻倍）
-FULL_BONUS_HOURS = 24.0
-
-
-def window_score(score: float, hours: float) -> float:
-    """一段时间窗口里的得分：位次信号乘以在榜时长的加成（设计文档 6.5 节）。
-
-    W = R · (1 + min(1, ln(1 + 在榜小时数) / ln(1 + 24)))
-
-    加成在 1 到 2 倍之间，按对数增长，在榜满一天封顶：在榜两小时是 1.34 倍，六小时 1.6 倍。
-    时长只是修正，不能盖过位次与平台数：榜单更替慢的平台上，条目动辄在榜一整天，
-    加成不封顶的话，它们会排到同时上了好几个平台的大新闻前面。
-    """
-    bonus = min(1.0, math.log1p(max(hours, 0.0)) / math.log1p(FULL_BONUS_HOURS))
-    return score * (1.0 + bonus)

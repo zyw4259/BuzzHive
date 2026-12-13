@@ -55,6 +55,12 @@
   transform: none;
 }
 
+@media (width <= 440px) {
+  .pop {
+    right: -20px;
+  }
+}
+
 .heading {
   color: var(--ink);
   font-size: var(--text-md);

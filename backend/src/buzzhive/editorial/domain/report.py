@@ -16,7 +16,7 @@ from buzzhive.editorial.domain.material import Appearance, Material, WindowStats
 from buzzhive.editorial.domain.period import EditionKind, Period
 
 BRAND = "BuzzHive"
-LAYOUT = "a4-2"  # 版式的版本，记在每份报告上；版面有读者看得出的变化时加一
+LAYOUT = "a4-3"  # 版式的版本，记在每份报告上；版面有读者看得出的变化时加一
 _WEEKDAYS = "一二三四五六日"
 _CITATION = re.compile(r"\[(S\d{1,3})\]")
 # 汉字与西文、数字之间的空格。排版引擎自己会在这种地方留一个固定的小间距，

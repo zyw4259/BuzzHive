@@ -18,7 +18,7 @@ import { MergedBoard } from "@/features/boards/MergedBoard";
 import { AppShell } from "@/features/shell/AppShell";
 import { CATEGORIES, type Category } from "@/lib/board";
 import {
-  DEFAULT_RANGE,
+  DEFAULT_TIMELINE_RANGE,
   fromParam,
   RANGE_KEYS,
   type RangeKey,
@@ -29,7 +29,7 @@ import { SourcesPage } from "@/pages/SourcesPage";
 /*
  * 网址里的状态：
  *   at     回看的时刻（不带就是「现在」）
- *   range  时间线的跨度
+ *   range  滚动榜和时间线的跨度；未指定表示实时，回看时只影响时间线
  *   cat    只看哪个领域（不带就是全网）
  *   sort   主榜的排序（不带就是按热度）
  * 这些都写在网址里，所以某个时刻的榜单可以直接发链接给别人，刷新也不会丢。
@@ -47,6 +47,7 @@ export interface BoardsSearch {
   at?: string | undefined;
   range?: RangeKey | undefined;
   cat?: Category | undefined;
+  sort?: StorySort | undefined;
 }
 
 export type StorySort = "new";
@@ -60,7 +61,7 @@ const validAt = (value: unknown) =>
   fromParam(value) === null ? undefined : (value as string);
 
 const validRange = (value: unknown) =>
-  RANGE_KEYS.includes(value as RangeKey) && value !== DEFAULT_RANGE
+  RANGE_KEYS.includes(value as RangeKey)
     ? (value as RangeKey)
     : undefined;
 
@@ -81,11 +82,12 @@ const boardsRoute = createRoute({
     at: validAt(raw.at),
     range: validRange(raw.range),
     cat: validCategory(raw.cat),
+    sort: raw.sort === "new" ? "new" : undefined,
   }),
-  loaderDeps: ({ search }) => ({ at: search.at, cat: search.cat }),
+  loaderDeps: ({ search }) => ({ at: search.at, cat: search.cat, range: search.range, sort: search.sort }),
   // 页面先出来，数据到了再填进去
   loader: ({ context, deps }) => {
-    warm(context.queryClient.query(storiesQuery(deps.at, deps.cat)));
+    warm(context.queryClient.query(storiesQuery(deps.at, deps.cat, deps.range, deps.sort)));
     warm(context.queryClient.query(wallQuery(deps.at)));
     warm(context.queryClient.query(feedsQuery()));
   },
@@ -95,14 +97,9 @@ const boardsRoute = createRoute({
 const mergedRoute = createRoute({
   getParentRoute: () => boardsRoute,
   path: "/",
-  validateSearch: (
-    raw: Record<string, unknown>,
-  ): { sort?: StorySort | undefined } => ({
-    sort: raw.sort === "new" ? "new" : undefined,
-  }),
   loaderDeps: ({ search }) => ({ range: search.range }),
   loader: ({ context, deps }) => {
-    warm(context.queryClient.query(timelineQuery(deps.range ?? DEFAULT_RANGE)));
+    warm(context.queryClient.query(timelineQuery(deps.range ?? DEFAULT_TIMELINE_RANGE)));
   },
   component: MergedBoard,
 });
@@ -112,10 +109,10 @@ const feedRoute = createRoute({
   path: "/feeds/$slug",
   loaderDeps: ({ search }) => ({ at: search.at, range: search.range }),
   loader: ({ context, deps, params }) => {
-    warm(context.queryClient.query(boardQuery(params.slug, deps.at)));
+    warm(context.queryClient.query(boardQuery(params.slug, deps.at, deps.range)));
     warm(
       context.queryClient.query(
-        timelineQuery(deps.range ?? DEFAULT_RANGE, params.slug),
+        timelineQuery(deps.range ?? DEFAULT_TIMELINE_RANGE, params.slug),
       ),
     );
   },
