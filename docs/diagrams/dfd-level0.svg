@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1140 500" width="1140" height="500" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" fill="#1a1a1a">
+  <title>BuzzHive 0 层数据流图</title>
+  <rect width="1140" height="500" fill="#fff"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#333"/>
+    </marker>
+  </defs>
+
+  <!-- 数据流 -->
+  <g stroke="#333" stroke-width="1.4" marker-end="url(#a)">
+    <line x1="160" y1="100" x2="238" y2="100"/>
+    <line x1="342" y1="100" x2="488" y2="100"/>
+    <line x1="275" y1="149.8" x2="275" y2="223"/>
+    <line x1="305" y1="223" x2="305" y2="149.8"/>
+    <polyline points="40,407 40,135 251.5,135" fill="none"/>
+    <line x1="290" y1="257" x2="290" y2="378"/>
+    <line x1="238" y1="430" x2="160" y2="430"/>
+    <line x1="540" y1="152" x2="540" y2="223"/>
+    <line x1="625" y1="223" x2="742.4" y2="171"/>
+    <line x1="590" y1="257" x2="750.7" y2="396"/>
+    <line x1="772" y1="56" x2="772" y2="101.2"/>
+    <line x1="808" y1="101.2" x2="808" y2="56"/>
+    <line x1="840.6" y1="138" x2="980" y2="138"/>
+    <line x1="980" y1="162" x2="840.6" y2="162"/>
+    <line x1="775" y1="199.8" x2="775" y2="263"/>
+    <line x1="805" y1="263" x2="805" y2="199.8"/>
+    <line x1="840.6" y1="418" x2="980" y2="418"/>
+    <line x1="980" y1="442" x2="840.6" y2="442"/>
+  </g>
+  <g font-size="13" fill="#333">
+    <text x="199" y="90" text-anchor="middle">榜单数据</text>
+    <text x="415" y="90" text-anchor="middle">原始条目</text>
+    <text x="265" y="192" text-anchor="end">抓取记录、状态</text>
+    <text x="315" y="192">到期的订阅源</text>
+    <text x="48" y="290">手动抓取指令</text>
+    <text x="300" y="322">抓取记录</text>
+    <text x="199" y="420" text-anchor="middle">运行状况</text>
+    <text x="652" y="202" text-anchor="end">窗口内的条目</text>
+    <text x="662" y="332" text-anchor="end">条目、快照</text>
+    <text x="762" y="84" text-anchor="end">解读请求（范围、档期）</text>
+    <text x="818" y="84">进度、PDF 报告</text>
+    <text x="910" y="128" text-anchor="middle">素材清单</text>
+    <text x="910" y="182" text-anchor="middle">稿件（JSON）</text>
+    <text x="765" y="228" text-anchor="end">刊期、PDF</text>
+    <text x="815" y="236">已有的报告</text>
+    <text x="910" y="408" text-anchor="middle">主榜、单榜、搜索结果</text>
+    <text x="910" y="462" text-anchor="middle">浏览、回看、搜索</text>
+  </g>
+
+  <!-- 外部实体（读者画了两次，右下角的斜线表示重复出现） -->
+  <g fill="#fff" stroke="#333" stroke-width="1.6">
+    <rect x="20" y="77" width="140" height="46"/>
+    <rect x="20" y="407" width="140" height="46"/>
+    <rect x="720" y="10" width="140" height="46"/>
+    <rect x="980" y="407" width="140" height="46"/>
+    <rect x="980" y="127" width="140" height="46"/>
+  </g>
+  <g stroke="#333" stroke-width="1.4">
+    <line x1="846" y1="56" x2="860" y2="42"/>
+    <line x1="1106" y1="453" x2="1120" y2="439"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="90" y="105">数据源平台</text>
+    <text x="90" y="435">管理员</text>
+    <text x="790" y="38">读者</text>
+    <text x="1050" y="435">读者</text>
+    <text x="1050" y="155">大模型服务</text>
+  </g>
+
+  <!-- 数据存储 -->
+  <g fill="none" stroke="#333" stroke-width="1.6">
+    <path d="M390 223H220V257H390M256 223V257"/>
+    <path d="M625 223H455V257H625M491 223V257"/>
+    <path d="M875 263H705V297H875M741 263V297"/>
+  </g>
+  <g font-size="14" text-anchor="middle">
+    <text x="238" y="245">D1</text><text x="323" y="245">订阅源与抓取记录</text>
+    <text x="473" y="245">D2</text><text x="558" y="245">条目与榜单快照</text>
+    <text x="723" y="285">D3</text><text x="808" y="285">刊期与报告</text>
+  </g>
+
+  <!-- 加工 -->
+  <g fill="#fff" stroke="#333" stroke-width="1.6">
+    <circle cx="290" cy="100" r="52"/>
+    <circle cx="540" cy="100" r="52"/>
+    <circle cx="790" cy="430" r="52"/>
+    <circle cx="790" cy="150" r="52"/>
+    <circle cx="290" cy="430" r="52"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="290" y="86" font-size="13" fill="#666">1</text><text x="290" y="110">采集</text>
+    <text x="540" y="86" font-size="13" fill="#666">2</text><text x="540" y="110">入库去重</text>
+    <text x="790" y="410" font-size="13" fill="#666">3</text><text x="790" y="432">榜单查询</text><text x="790" y="452">与回看</text>
+    <text x="790" y="136" font-size="13" fill="#666">4</text><text x="790" y="160">生成解读</text>
+    <text x="290" y="416" font-size="13" fill="#666">5</text><text x="290" y="440">运行状况</text>
+  </g>
+</svg>

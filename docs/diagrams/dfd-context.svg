@@ -1,0 +1,48 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 510" width="1000" height="510" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" fill="#1a1a1a">
+  <title>BuzzHive 顶层数据流图</title>
+  <rect width="1000" height="510" fill="#fff"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#333"/>
+    </marker>
+  </defs>
+
+  <!-- 数据流 -->
+  <g stroke="#333" stroke-width="1.4" marker-end="url(#a)">
+    <line x1="190" y1="260" x2="418" y2="260"/>
+    <line x1="578.6" y1="245" x2="808" y2="245"/>
+    <line x1="810" y1="275" x2="580.6" y2="275"/>
+    <line x1="485" y1="181.4" x2="485" y2="82"/>
+    <line x1="515" y1="80" x2="515" y2="179.4"/>
+    <line x1="485" y1="338.6" x2="485" y2="438"/>
+    <line x1="515" y1="440" x2="515" y2="340.6"/>
+  </g>
+  <g font-size="14" fill="#333">
+    <text x="304" y="248" text-anchor="middle">榜单数据、仓库 README</text>
+    <text x="694" y="233" text-anchor="middle">榜单、搜索结果、进度、PDF 报告</text>
+    <text x="694" y="297" text-anchor="middle">浏览、回看、搜索与解读请求</text>
+    <text x="475" y="135" text-anchor="end">素材清单与写作要求</text>
+    <text x="525" y="135">稿件（JSON）</text>
+    <text x="475" y="395" text-anchor="end">数据源运行状况</text>
+    <text x="525" y="395">手动抓取指令</text>
+  </g>
+
+  <!-- 外部实体 -->
+  <g fill="#fff" stroke="#333" stroke-width="1.6">
+    <rect x="30" y="235" width="160" height="50"/>
+    <rect x="810" y="235" width="160" height="50"/>
+    <rect x="420" y="30" width="160" height="50"/>
+    <rect x="420" y="440" width="160" height="50"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="110" y="265">数据源平台</text>
+    <text x="890" y="265">读者</text>
+    <text x="500" y="60">大模型服务</text>
+    <text x="500" y="470">管理员</text>
+  </g>
+
+  <!-- 系统 -->
+  <circle cx="500" cy="260" r="80" fill="#fff" stroke="#333" stroke-width="1.8"/>
+  <text x="500" y="256" text-anchor="middle" font-size="18" font-weight="600">BuzzHive</text>
+  <text x="500" y="281" text-anchor="middle" font-size="14">资讯聚合与解读</text>
+</svg>

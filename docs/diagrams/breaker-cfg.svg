@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 520 400" width="520" height="400" font-family="'PingFang SC','Hiragino Sans GB','Noto Sans CJK SC','Microsoft YaHei',sans-serif" font-size="15" fill="#1a1a1a">
+  <title>CircuitBreaker.on_failure 的控制流图</title>
+  <rect width="520" height="400" fill="#fff"/>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0L10 5L0 10z" fill="#555"/>
+    </marker>
+  </defs>
+
+  <g stroke="#555" stroke-width="1.5" marker-end="url(#a)">
+    <line x1="300" y1="52" x2="300" y2="92"/>
+    <line x1="286.7" y1="118.9" x2="195" y2="180"/>
+    <line x1="310.5" y1="122.1" x2="388.2" y2="211.4"/>
+    <line x1="170.8" y1="203.1" x2="130.4" y2="260.3"/>
+    <line x1="190.6" y1="202" x2="243.1" y2="261.5"/>
+    <line x1="269.5" y1="281.9" x2="333.7" y2="312.3"/>
+    <line x1="392.5" y1="239.2" x2="358.4" y2="304.1"/>
+    <line x1="132.1" y1="285.5" x2="216.4" y2="358.2"/>
+    <line x1="335.2" y1="326.2" x2="246.6" y2="363.1"/>
+  </g>
+
+  <g fill="#fff" stroke="#1a1a1a" stroke-width="1.5">
+    <circle cx="300" cy="36" r="16"/>
+    <circle cx="120" cy="275" r="16"/>
+    <circle cx="255" cy="275" r="16"/>
+    <circle cx="400" cy="225" r="16"/>
+    <circle cx="350" cy="320" r="16"/>
+    <circle cx="230" cy="370" r="16"/>
+  </g>
+  <g fill="#fff" stroke="#c62828" stroke-width="2">
+    <circle cx="300" cy="110" r="16"/>
+    <circle cx="180" cy="190" r="16"/>
+  </g>
+  <g font-size="13" text-anchor="middle" dominant-baseline="central">
+    <text x="300" y="36">1</text><text x="300" y="110">2</text><text x="180" y="190">3</text><text x="120" y="275">4</text>
+    <text x="255" y="275">5</text><text x="400" y="225">6</text><text x="350" y="320">7</text><text x="230" y="370">8</text>
+  </g>
+
+  <text x="324" y="41">失败次数加一</text>
+  <text x="324" y="115">当前是 CLOSED？</text>
+  <text x="156" y="195" text-anchor="end">次数 &lt; 5？</text>
+  <text x="98" y="280" text-anchor="end">仍是 CLOSED</text>
+  <text x="276" y="266">冷却 30 分钟</text>
+  <text x="424" y="221">冷却加倍</text>
+  <text x="424" y="241">封顶 6 小时</text>
+  <text x="374" y="325">进入 OPEN</text>
+  <text x="254" y="375">结束</text>
+  <g font-size="13" fill="#666">
+    <text x="230" y="146" text-anchor="end">是</text>
+    <text x="362" y="160">否</text>
+    <text x="138" y="234" text-anchor="end">是</text>
+    <text x="226" y="232">否</text>
+  </g>
+</svg>

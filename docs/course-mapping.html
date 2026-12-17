@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BuzzHive 与软件工程课程对照</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Noto+Serif+SC:wght@600&family=Source+Serif+4:opsz,wght@8..60,600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#e8eef1);--mute:light-dark(#4f5a63,#9db0bc);--red:light-dark(#e3120b,#ff5b4f);--slate:light-dark(#2e6f8e,#3f88aa);--pale:light-dark(#e3ecf0,#18272f);--rule:light-dark(#cdd8de,#2b3d48)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.8 Inter,"PingFang SC","Hiragino Sans GB","Noto Sans SC","Microsoft YaHei",sans-serif;overflow-x:clip}
+pre,.scroll{overflow-x:auto}.scroll a{flex:none}code{overflow-wrap:anywhere;font:0.92em ui-monospace,Menlo,Consolas,monospace}html{scroll-padding-top:72px}
+h1,h2,h3,.fig b,.chips b{font-family:"Source Serif 4","Noto Serif SC","Songti SC","STSong",serif;font-weight:600}
+a{color:var(--slate);text-underline-offset:3px}a:focus-visible,button:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.wrap{max-width:1180px;margin:0 auto;padding:0 20px}
+header{padding:28px 0 0}
+.tab{display:inline-block;background:var(--red);color:#fff;font-size:14px;font-weight:600;padding:3px 12px;letter-spacing:.02em}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.22;margin:16px 0 14px;max-width:24em}
+.lead{font-size:18px;max-width:42em;margin:0 0 4px}
+.board{background:var(--pale);margin-top:28px;padding:10px 0 18px}
+.row{display:grid;grid-template-columns:minmax(0,250px) minmax(0,1fr);gap:12px 28px;padding:20px 0;border-top:1px solid var(--rule)}
+.row:first-child{border-top:0}
+.row h2{font-size:21px;line-height:1.35;margin:0}.row h2 span{color:var(--mute);font-family:Inter,sans-serif;font-weight:400;font-size:16px;margin-left:6px;white-space:nowrap}
+.row p{margin:4px 0 0;color:var(--mute);font-size:15px;line-height:1.6}
+.chips{display:flex;flex-wrap:wrap;gap:10px;list-style:none;margin:0;padding:0;align-content:flex-start}
+.chips li{display:flex;align-items:baseline;gap:9px;padding:9px 14px;border-radius:6px;line-height:1.35}
+.chips b{font-size:22px;line-height:1}
+.chips small{display:block;font-size:13px;margin-top:3px}
+.a li{background:var(--slate);color:#fff}
+.b li{background:var(--bg);border:1.5px solid var(--slate)}.b b,.b small{color:var(--slate)}
+.c li{border:1px dashed var(--mute);color:var(--mute)}
+.toc{display:flex;gap:4px;border-bottom:1px solid var(--rule);background:var(--bg);padding:0 20px;max-width:1220px;margin:0 auto}
+.toc a{display:flex;align-items:center;min-height:46px;padding:0 12px;color:var(--ink);text-decoration:none;font-size:15px;white-space:nowrap}
+.toc a:hover{color:var(--red)}
+@media(min-width:900px){.navbar{position:sticky;top:0;z-index:5;background:var(--bg)}}
+section{padding:46px 0 10px;border-top:1px solid var(--rule)}
+section:first-of-type{border-top:0}
+h2{font-size:clamp(24px,3vw,31px);line-height:1.35;margin:0 0 14px;max-width:30em}
+h3{font-size:20px;line-height:1.45;margin:0 0 6px}
+p,li{max-width:46em}
+.sub{color:var(--mute);font-size:15px}
+ol.todo{list-style:none;counter-reset:t;margin:18px 0 0;padding:0}
+.todo>li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:14px;padding:18px 0;border-top:1px solid var(--rule);max-width:none}
+.todo>li::before{counter-increment:t;content:counter(t);font:600 22px/1.3 "Source Serif 4",serif;color:var(--red)}
+.todo p{margin:4px 0 0}
+.t{font-family:Inter,sans-serif;font-weight:400;font-size:14px;color:var(--mute);margin-left:8px;white-space:nowrap}
+.flow{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;list-style:none;padding:0;margin:18px 0 6px}
+.flow li{border:1px solid var(--rule);border-radius:6px;padding:12px 14px;line-height:1.55;font-size:15px}
+.flow strong{display:block;font-size:16px}
+.flow em{font-style:normal;font-size:13px;font-weight:600;display:inline-block;margin-bottom:4px}
+.ok{color:var(--slate)}.re{color:var(--red)}.no{color:var(--red)}
+table{width:100%;border-collapse:collapse;font-size:15px;line-height:1.65;margin:14px 0 6px}
+th,td{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-top:1px solid var(--rule)}
+th{font-weight:600;color:var(--mute);font-size:14px;border-top:0}
+td:first-child{white-space:nowrap}
+td.need{color:var(--red)}td.done{color:var(--slate)}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:22px;margin-top:18px}
+.panel{background:var(--pale);border-radius:8px;padding:20px 22px}
+.panel ul{margin:8px 0 0;padding-left:1.2em}.panel li{margin:4px 0}.panel code{font-size:13px;overflow-wrap:normal;word-break:break-all}
+.cfg{display:block;margin:6px auto;width:100%;max-width:520px;min-width:440px;height:auto}
+.cfg line{stroke:var(--mute);stroke-width:1.5}
+.cfg marker path{fill:var(--mute)}
+.cfg circle{fill:var(--bg);stroke:var(--ink);stroke-width:1.5}
+.cfg .d circle{stroke:var(--red);stroke-width:2}
+.cfg text{fill:var(--ink);font-size:15px}
+.cfg .n{font-size:13px;text-anchor:middle;dominant-baseline:central}
+.cfg .e{fill:var(--mute);font-size:13px}
+.figs{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:0 28px;margin:20px 0 8px}
+.fig{border-top:2px solid var(--ink);padding:12px 0 16px}
+.fig b{display:block;font-size:clamp(34px,4vw,44px);line-height:1.1}
+.fig b.r{color:var(--red)}
+.fig span{display:block;font-size:15px;color:var(--mute);line-height:1.6;margin-top:6px}
+.bars{margin:16px 0 6px;max-width:760px}
+.bar{display:grid;grid-template-columns:minmax(0,170px) minmax(0,1fr);gap:12px;align-items:center;margin:8px 0;font-size:15px}
+.bar div{background:var(--pale);height:26px;border-radius:4px;overflow:hidden}
+.bar i{display:flex;align-items:center;justify-content:flex-end;height:100%;background:var(--slate);color:#fff;font-style:normal;font-size:14px;padding-right:8px;white-space:nowrap}
+.code{position:relative;margin:14px 0 4px}
+.code pre{background:var(--pale);border-radius:8px;padding:16px 18px;margin:0;font:14px/1.8 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+.copy{display:inline-flex;align-items:center;min-height:44px;padding:0 16px;margin-bottom:8px;border:1px solid var(--rule);background:var(--bg);color:var(--ink);border-radius:6px;font:15px Inter,"PingFang SC",sans-serif;cursor:pointer}
+.groups{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:22px;margin-top:16px}
+.groups h3{font-size:18px}.groups ul{margin:6px 0 0;padding-left:1.2em;font-size:15px;line-height:1.7}.groups li{margin:5px 0}
+footer{border-top:1px solid var(--rule);margin-top:40px;padding:26px 0 48px;color:var(--mute);font-size:14px;line-height:1.75}
+footer p{margin:0 0 8px;max-width:60em}
+@media(max-width:700px){.row{grid-template-columns:minmax(0,1fr)}.lead{font-size:17px}td:first-child{white-space:normal}}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-top:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:6.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:6em;margin-inline-start:-6.5em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style><script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script></head>
+<body>
+
+<header>
+<div class="wrap">
+<span class="tab">课程对照</span>
+<h1>BuzzHive 和软件工程课对得上，课上要的图表已补进设计文档</h1>
+<p class="lead">对照了学习通「软件工程」资料里的第 5–15 章课件、教学大纲和老师的出卷系统案例。体系结构风格、设计模式、面向对象设计、测试、维护这几块，BuzzHive 做得比课上要求的深。差距在两处：设计文档用的是「限界上下文、六边形、发件箱」这类工业界的词，老师会按教材的词去找——分层结构、用例图、数据流图、边界值；还有几样课上必讲的产物，项目里原来没有，现在已补进 <code>docs/DESIGN.md</code>（v0.6）。</p>
+</div>
+<div class="board">
+<div class="wrap">
+<div class="row a">
+<div><h2>能直接讲<span>8 章</span></h2><p>内容都有，答辩时换成课上的词</p></div>
+<ol class="chips">
+<li><b>1</b>软件与软件工程</li><li><b>2</b>生存期模型</li><li><b>7</b>体系结构与设计模式</li><li><b>8</b>面向对象设计</li><li><b>9</b>软件实现</li><li><b>10</b>软件测试</li><li><b>11</b>软件维护</li><li><b>15</b>职业道德</li>
+</ol>
+</div>
+<div class="row b">
+<div><h2>缺的图表已补上<span>6 章</span></h2><p>都在 DESIGN.md v0.6 里，下面写了节号</p></div>
+<ol class="chips">
+<li><b>3</b><span>结构化分析<small>数据流图、数据字典 · 2.6</small></span></li>
+<li><b>4</b><span>结构化设计<small>模块结构图没画（可选）</small></span></li>
+<li><b>5</b><span>UML<small>用例图 · 2.5</small></span></li>
+<li><b>6</b><span>面向对象分析<small>用例规格说明 · 2.5</small></span></li>
+<li><b>13</b><span>项目管理<small>估算、甘特图、工作分解 · 16.3–16.5</small></span></li>
+<li><b>14</b><span>标准与文档<small>课程对照 · 附录 B</small></span></li>
+</ol>
+</div>
+<div class="row c">
+<div><h2>基本没涉及<span>1 章</span></h2><p>一句话带过即可</p></div>
+<ol class="chips"><li><b>12</b><span>软件过程改进<small>CMMI</small></span></li></ol>
+</div>
+</div>
+</div>
+</header>
+
+<div class="navbar">
+<nav class="toc scroll" aria-label="本页目录">
+<a href="#todo">要做的事</a><a href="#course">课程要求</a><a href="#chapters">逐章对照</a><a href="#words">换个说法</a><a href="#testing">测试用例</a><a href="#fp">功能点估算</a><a href="#docs">文档对照</a><a href="#sources">依据</a>
+</nav>
+</div>
+
+<main class="wrap">
+
+<section id="todo">
+<h2>答辩前要做的事：五件已完成，还剩三件</h2>
+<ol class="todo">
+<li><div><h3>用例图和用例规格说明<span class="t">已补 · DESIGN.md 2.5</span></h3>
+<p>用例图画了已实现的 11 个用例，含包含、扩展和参与者的泛化；用例规格说明写的是「生成解读报告」，基本流程 6 步、备选流程 9 条。图在 <code>docs/diagrams/use-cases.svg</code>。</p></div></li>
+<li><div><h3>数据流图和数据字典<span class="t">已补 · 2.6</span></h3>
+<p>顶层图、0 层图（5 个加工、3 个数据存储），以及「4 生成解读」的 1 层图；数据字典 17 条，按老师样例的符号写。</p></div></li>
+<li><div><h3>测试用例设计<span class="t">已补 · 13.1、13.2</span></h3>
+<p>熔断器讲等价类、边界值和基本路径（环路复杂度 3），校对规则讲边界值；13.2 是今天重跑的结果。</p></div></li>
+<li><div><h3>功能点估算、甘特图、工作分解<span class="t">已补 · 16.3–16.5</span></h3>
+<p>估算的计数明细、14 个影响因子的打分和工作量、费用都写进去了；甘特图按提交记录整理。</p></div></li>
+<li><div><h3>删掉文档里做不到的话<span class="t">已改 · 13、14.2</span></h3>
+<p>13 节的「工程纪律」改成了实情，14.2 的「仓库还没有远端」也改了。</p></div></li>
+<li><div><h3>填分工</h3>
+<p>16.5 的工作分解还没写负责人。告诉我组员和各自负责的部分，就能补成分工表。</p></div></li>
+<li><div><h3>TAPD</h3>
+<p>大纲写明期末是「学生组队借助腾讯 TAPD 敏捷开发平台，开展项目实践并进行答辩展示」。用没用、怎么讲，待讨论。</p></div></li>
+<li><div><h3>演示稿换成课上的词</h3>
+<p>对照<a href="#words">下面的词表</a>。</p></div></li>
+</ol>
+</section>
+
+<section id="course">
+<h2>老师要的：组队用 TAPD 做项目，按教材的模型讲出来</h2>
+<p>教学大纲（附件 3）共 48 课时、3 学分，讲第 1–13 章，最后是「软件工程综合实验及答辩环节（4–6 课时）」。标三星「掌握」的是：软件工程与软件危机的概念、重要的生存期模型、结构化分析模型、结构化设计的应用、UML 图形、面向对象分析模型、面向对象设计建模、编码规范、测试的内容和方法。</p>
+<p>老师的样例「出卷系统案例」示范了一套分析顺序。BuzzHive 一一对应如下：</p>
+<ol class="flow">
+<li><em class="ok">有</em><strong>用户与视点</strong>2.1 角色</li>
+<li><em class="ok">有</em><strong>功能需求</strong>2.2 FR-01 到 FR-20，带优先级</li>
+<li><em class="ok">已补</em><strong>顶层数据流图</strong>DESIGN.md 2.6</li>
+<li><em class="ok">已补</em><strong>分解的数据流图</strong>2.6 的 0 层图和「生成解读」的 1 层图</li>
+<li><em class="ok">有</em><strong>实体—关系图</strong>7.1</li>
+<li><em class="ok">已补</em><strong>数据字典</strong>2.6，17 个条目</li>
+</ol>
+<p>数据字典按老师样例的写法（= 定义为，+ 与，( ) 可选，{ } 重复，[ | ] 选一）写在 DESIGN.md 2.6，例如：</p>
+<div class="code">
+<button class="copy" type="button" data-copy="dd">复制</button>
+<pre id="dd">条目 = 数据源 + 平台内编号 + 标题 + 链接 + (位次) + (平台热度) + (摘要) + (作者) + (发布时间)
+素材 = 编号 + 最高热度 + 平台数 + 在榜时长 + 1{平台 + 原标题 + 最高位次 + (摘要)}5
+刊期 = 范围 + 类型 + 档期 + 修订号 + 状态 + (稿件) + (素材快照) + (报告)
+  类型 = [日报 | 周报]
+  状态 = [排队 | 生成中 | 已发表 | 失败]</pre>
+</div>
+</section>
+
+<section id="chapters">
+<h2>逐章看：已经有什么，在文档哪一节，还差什么</h2>
+<p class="sub">「课上讲的」取自课件原词；「位置」是 docs/DESIGN.md 的节号。</p>
+<table class="stack">
+<thead><tr><th>章</th><th>课上讲的</th><th>BuzzHive 里对应的</th><th>位置</th><th>要补</th></tr></thead>
+<tbody>
+<tr><td>1 软件与软件工程</td><td>软件危机、软件工程的目标、方法学与工具</td><td>开篇用「痛点—根因—回答」讲清为什么做；工具链有 ruff、pyright、import-linter、Alembic</td><td>1.1、12</td><td></td></tr>
+<tr><td>2 生存期模型</td><td>瀑布、快速原型、增量、螺旋、喷泉、统一过程、敏捷</td><td>增量开发：I0–I4 每个迭代都能演示。快速原型：PDF 版式做了三轮样例、网页组件试了四版样式，由用户挑。需求两次调整都在迭代里吸收</td><td>16.1、18.3、8.3</td><td class="done">已写进附录 B</td></tr>
+<tr><td>3 结构化分析</td><td>需求获取、数据流图、数据字典</td><td>角色表；20 条功能需求带 MoSCoW 优先级；非功能需求都写成可验证的指标；系统上下文图、流水线图、术语表</td><td>1.4、2、4.1、6.5</td><td class="done">已补：2.6</td></tr>
+<tr><td>4 结构化设计</td><td>体系结构设计、结构设计、过程设计</td><td>模块划分与依赖规则；聚类算法写了伪代码</td><td>4.4、6.3</td><td class="need">可选：模块结构图</td></tr>
+<tr><td>5 UML</td><td>用例图、类图、顺序图、通信图、状态图、活动图、构件图、部署图</td><td>类图（领域模型）；状态图 3 张（熔断器、解读任务、投递）；顺序图 2 张（采集入库、刊期与投递）；ER 图</td><td>5、6.1、6.5、6.9、6.10、7.1</td><td class="done">已补用例图：2.5；活动图、部署图仍可选</td></tr>
+<tr><td>6 面向对象分析</td><td>功能模型（用例）、对象模型（实体类、边界类、控制类）、动态模型</td><td>对象模型、动态模型都有。分层正好对上三种类：domain 是实体类，entrypoints 是边界类，application 的用例是控制类</td><td>4.4、5</td><td class="done">已补：2.5</td></tr>
+<tr><td>7 体系结构与设计模式</td><td>管道/过滤器、调用—返回（含层次结构）、仓库、C/S 与 B/S、MVC；抽象工厂、单件、外观、适配器、责任链、中介者、观察者</td><td>层次结构（六边形是分层加依赖倒置）、管道/过滤器（解读流水线）、仓库（一个 PostgreSQL 兼作到期表、发件箱、任务队列）、B/S。课上 7 个模式用到 4 个：外观、适配器、观察者、单件；另有策略、模板方法、状态等</td><td>3.2、4、附录</td><td class="done">已在附录 A 注明</td></tr>
+<tr><td>8 面向对象设计</td><td>设计准则；系统分解；问题域、人机交互、任务管理、数据管理四部分；对象设计与重构</td><td>六条准则都有落点（见「换个说法」）。四部分：domain 层；网页与接口；调度循环与解读执行器；仓储、工作单元与迁移</td><td>3.1、4.3–4.5</td><td></td></tr>
+<tr><td>9 软件实现</td><td>编程风格、编码规范、程序效率</td><td>ruff 检查与格式化，pyright 与 TypeScript 严格模式，ESLint；make check 一条命令跑全部检查；提交信息按 Conventional Commits。效率有 P95 指标、主榜 30 秒缓存、一份报告 0.3 秒排完</td><td>12、13、2.3</td><td></td></tr>
+<tr><td>10 软件测试</td><td>白盒（逻辑覆盖、基本路径）、黑盒（等价类、边界值）；单元、组装、确认、系统测试；自动化测试；调试</td><td>单元、契约、集成测试共 518 个，前端 124 个；性质测试自动生成测试数据；浏览器逐项实测；18.2 记着测试查出的缺陷</td><td>13、18.2</td><td class="done">已补：13.1、13.2</td></tr>
+<tr><td>11 软件维护</td><td>改正性、适应性、完善性、预防性维护；重构；可维护性</td><td>改正性：18.2 的缺陷与修复。适应性：平台改版有解析漂移检测和熔断，换模型只改配置。完善性：解读改成 PDF，加 6 小时、24 小时、7 天榜。预防性：架构契约</td><td>2.3、6.1、18</td><td></td></tr>
+<tr><td>12 软件过程改进</td><td>过程要素、ISO/IEC 12207、CMM/CMMI、IDEAL</td><td>文档没提</td><td>—</td><td class="done">附录 B 已列出；答辩时一句话带过</td></tr>
+<tr><td>13 项目管理</td><td>功能点估算、Delphi；风险管理；甘特图、PERT；需求变更与可追溯；配置管理；质量</td><td>风险表（可能性、影响、对策）；需求编号与优先级；需求变更带日期记录；git、依赖锁文件、迁移脚本；容量估算</td><td>2.4、16、17、18.3</td><td class="done">已补：16.3–16.5；负责人待填</td></tr>
+<tr><td>14 标准与文档</td><td>GB/T 8567—2006 的 17 种基本文档，文档的质量要求</td><td>一份 DESIGN.md 覆盖其中 9 种的内容</td><td>全文</td><td class="done">附录 B，及下面的文档对照</td></tr>
+<tr><td>15 职业道德</td><td>职业道德、社会责任</td><td>抓取如实标识身份、不绕登录与付费墙、限频、标明来源；模型写的每句话标出依据；提示注入的防护；平台图标的商标说明</td><td>10、6.5、8.3</td><td></td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="words">
+<h2>同一个东西，文档里的词和课上的词</h2>
+<p>演示稿里用右边一列，需要时再补一句「我们文档里叫……」。</p>
+<table class="stack">
+<thead><tr><th>文档里的说法</th><th>课上的说法</th><th>课件</th></tr></thead>
+<tbody>
+<tr><td>限界上下文（采集、内容、编辑……）</td><td>子系统、包</td><td>8.3</td></tr>
+<tr><td>六边形架构、端口与适配器</td><td>层次结构风格加依赖倒置；端口就是接口</td><td>7.2、8.2</td></tr>
+<tr><td>domain / application / adapters / entrypoints</td><td>问题域部分（实体类）/ 控制类 / 数据管理部分 / 人机交互部分（边界类）；worker 与调度循环是任务管理部分</td><td>6.3、8.4–8.7</td></tr>
+<tr><td>系统上下文图</td><td>系统环境图、顶层数据流图</td><td>8.1、第 3 章</td></tr>
+<tr><td>解读流水线：取材 → 聚合评分 → 选稿 → 撰写 → 校对 → 排版 → 发表</td><td>管道/过滤器风格</td><td>7.2</td></tr>
+<tr><td>一个 PostgreSQL 兼作业务库、到期表、发件箱、任务队列，进程无状态</td><td>仓库风格</td><td>7.2</td></tr>
+<tr><td>React 网页 + 接口进程 + 数据库</td><td>B/S 结构（三层）</td><td>7.4</td></tr>
+<tr><td>content/facade.py、HTTP 网关</td><td>外观模式</td><td>7.6</td></tr>
+<tr><td>每个数据源一个适配器；OpenAI 兼容的模型网关</td><td>适配器模式</td><td>7.6</td></tr>
+<tr><td>WritingObserver；领域事件的发布与订阅</td><td>观察者模式</td><td>7.6</td></tr>
+<tr><td>get_settings 只建一次配置对象</td><td>单件模式</td><td>7.6</td></tr>
+<tr><td>import-linter 的 9 条架构契约</td><td>弱耦合；包的依赖管理</td><td>8.1、8.2</td></tr>
+<tr><td>熔断器、解读任务、投递的状态转换</td><td>状态图</td><td>5.5、6.4</td></tr>
+<tr><td>术语表加表结构</td><td>数据字典</td><td>第 3 章</td></tr>
+<tr><td>录制回放的契约测试</td><td>接口测试，属于组装测试</td><td>10.5</td></tr>
+<tr><td>性质测试（Hypothesis）</td><td>自动化测试，自动生成测试数据</td><td>10.7</td></tr>
+<tr><td>18.2 测试找出的缺陷</td><td>测试记录与调试</td><td>10.7</td></tr>
+<tr><td>迭代 I0–I4</td><td>增量模型</td><td>第 2 章</td></tr>
+<tr><td>三轮版式样例</td><td>快速原型</td><td>第 2 章</td></tr>
+<tr><td>MoSCoW 优先级、FR 编号</td><td>需求优先级、需求可追溯性</td><td>13.5</td></tr>
+<tr><td>18.3 与原设计的差异</td><td>需求变更记录</td><td>13.5</td></tr>
+<tr><td>解析漂移检测、声明式数据源</td><td>适应性维护</td><td>11.1</td></tr>
+</tbody>
+</table>
+</section>
+
+<section id="testing">
+<h2>测试用例设计不用另找例子：熔断器的测试就是等价类、边界值和基本路径</h2>
+<p>规则（设计文档 6.1）：连续失败 5 次就熔断；冷却 30 分钟后放行一次探测；探测失败则冷却加倍，最长 6 小时。代码是 <code>backend/src/buzzhive/ingestion/domain/breaker.py</code> 的 <code>on_failure</code>，测试在 <code>tests/unit/test_breaker_and_schedule.py</code>。这一节已写进 DESIGN.md 13.1。</p>
+<div class="two">
+<div class="panel">
+<h3>黑盒：等价类与边界值</h3>
+<ul>
+<li>输入：连续失败次数 n</li>
+<li>有效等价类一：1 ≤ n ≤ 4，仍是 CLOSED</li>
+<li>有效等价类二：n ≥ 5，进入 OPEN，冷却 30 分钟</li>
+<li>边界值：n = 4 不熔断，n = 5 熔断</li>
+<li>冷却的上限：4 小时再加倍是 8 小时，按上限取 6 小时</li>
+<li>对应测试：<br><code>test_breaker_opens_after_threshold_failures</code><br><code>test_breaker_probe_failure_doubles_cooldown_up_to_cap</code></li>
+</ul>
+</div>
+<div class="panel">
+<h3>白盒：控制流图与基本路径</h3>
+<div class="scroll">
+<svg class="cfg" viewBox="0 0 520 400" role="img" aria-label="on_failure 的控制流图：8 个结点、9 条边，两个判定结点">
+<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z"/></marker></defs>
+<g marker-end="url(#ar)">
+<line x1="300" y1="52" x2="300" y2="92"/>
+<line x1="286.7" y1="118.9" x2="195" y2="180"/>
+<line x1="310.5" y1="122.1" x2="388.2" y2="211.4"/>
+<line x1="170.8" y1="203.1" x2="130.4" y2="260.3"/>
+<line x1="190.6" y1="202" x2="243.1" y2="261.5"/>
+<line x1="269.5" y1="281.9" x2="333.7" y2="312.3"/>
+<line x1="392.5" y1="239.2" x2="358.4" y2="304.1"/>
+<line x1="132.1" y1="285.5" x2="216.4" y2="358.2"/>
+<line x1="335.2" y1="326.2" x2="246.6" y2="363.1"/>
+</g>
+<g><circle cx="300" cy="36" r="16"/><text class="n" x="300" y="36">1</text></g>
+<g class="d"><circle cx="300" cy="110" r="16"/><text class="n" x="300" y="110">2</text></g>
+<g class="d"><circle cx="180" cy="190" r="16"/><text class="n" x="180" y="190">3</text></g>
+<g><circle cx="120" cy="275" r="16"/><text class="n" x="120" y="275">4</text></g>
+<g><circle cx="255" cy="275" r="16"/><text class="n" x="255" y="275">5</text></g>
+<g><circle cx="400" cy="225" r="16"/><text class="n" x="400" y="225">6</text></g>
+<g><circle cx="350" cy="320" r="16"/><text class="n" x="350" y="320">7</text></g>
+<g><circle cx="230" cy="370" r="16"/><text class="n" x="230" y="370">8</text></g>
+<text x="324" y="41">失败次数加一</text>
+<text x="324" y="115">当前是 CLOSED？</text>
+<text x="156" y="195" text-anchor="end">次数 &lt; 5？</text>
+<text x="98" y="280" text-anchor="end">仍是 CLOSED</text>
+<text x="276" y="266">冷却 30 分钟</text>
+<text x="424" y="221">冷却加倍</text><text x="424" y="241">封顶 6 小时</text>
+<text x="374" y="325">进入 OPEN</text>
+<text x="254" y="375">结束</text>
+<text class="e" x="230" y="146" text-anchor="end">是</text>
+<text class="e" x="362" y="160">否</text>
+<text class="e" x="138" y="234" text-anchor="end">是</text>
+<text class="e" x="226" y="232">否</text>
+</svg>
+</div>
+<ul>
+<li>两个判定（红圈）：当前是不是 CLOSED；次数是否小于 5。环路复杂度 V(G) = 2 + 1 = 3，也可按 E − N + 2 = 9 − 8 + 2 算</li>
+<li>路径一 1-2-3-4-8：未到阈值，仍是 CLOSED</li>
+<li>路径二 1-2-3-5-7-8：到阈值，熔断</li>
+<li>路径三 1-2-6-7-8：探测失败，冷却加倍</li>
+<li>三条路径都有测试；另有一条性质测试随机生成最多 60 次成功与失败的序列，检查状态始终自洽</li>
+</ul>
+</div>
+</div>
+<div class="figs">
+<div class="fig"><b>518</b><span>后端测试全部通过：单元 360、契约 89、集成 69，集成测试跑在真实的 PostgreSQL 上</span></div>
+<div class="fig"><b>124</b><span>前端测试全部通过</span></div>
+<div class="fig"><b>99%</b><span>领域层语句覆盖（语句加分支合计 98%）。课件 9.3 的规范要求「单元测试至少达到语句覆盖」</span></div>
+<div class="fig"><b>9 / 9</b><span>import-linter 架构契约全部满足</span></div>
+</div>
+<p class="sub">还可以主动说一个数：用 mccabe 量了全部函数的环路复杂度，超过 10 的有 7 个，最高的是接口装配函数 create_app（23），属于该重构的地方。</p>
+</section>
+
+<section id="fp">
+<h2>按课上的功能点方法算，已实现部分约 167 功能点，按行业中位水平约 6.7 人月</h2>
+<p>课件 13.2 讲的是 5 类功能 × 3 级复杂度求未调节功能点，再用 14 个影响因子求复杂度调节因子 CAF。老师还放了 GB/T 36964—2018、北京地标 DB11/T 1010—2013 和 CSBMK-2022 行业基准，正好拿来交叉验证、换算工作量和费用。只算已经实现的部分：订阅、推送、账号还没做，不计。完整的计数已写进 DESIGN.md 16.3。</p>
+<div class="figs">
+<div class="fig"><b class="r">167</b><span>功能点：未调节 158 × CAF 1.06。国标的预估功能点法得 190，相差 13%</span></div>
+<div class="fig"><b>6.7 人月</b><span>1,171 人时；合理范围 3.8–11.9 人月</span></div>
+<div class="fig"><b>21.5 万元</b><span>按北京人月费率 32,343 元；合理范围 12.2–38.5 万元</span></div>
+</div>
+
+<h3>一、边界与计数</h3>
+<p>边界是 BuzzHive 的后端与网页；外面是读者、管理员、15 个数据源平台、GitHub、大模型服务。复杂度权重用课上的表：外部输入 3/4/6，外部输出 4/5/7，外部查询 3/4/6，内部逻辑文件 7/10/15，外部接口文件 5/7/10。各平台的热榜被抓进来存成自己的数据，按外部输入计，不再算外部接口文件。</p>
+<table class="stack">
+<thead><tr><th>类型</th><th>计入的功能</th><th>复杂度</th><th>功能点</th></tr></thead>
+<tbody>
+<tr><td>内部逻辑文件</td><td>数据源与订阅源（含调度、熔断状态）；抓取记录；条目（含在榜记录）；榜单快照</td><td>低 × 4</td><td>28</td></tr>
+<tr><td>内部逻辑文件</td><td>解读刊期（稿件、素材快照、PDF）</td><td>中</td><td>10</td></tr>
+<tr><td>外部接口文件</td><td>GitHub 仓库 README（出开源报时引用）</td><td>低</td><td>5</td></tr>
+<tr><td>外部输入</td><td>定时抓取入库：9 个适配器各有一套解析，每次写订阅源状态、抓取记录、条目、快照 4 个文件</td><td>高 × 9</td><td>54</td></tr>
+<tr><td>外部输入</td><td>生成一版解读：登记后在后台取材、撰写、校对、排版、发表</td><td>高</td><td>6</td></tr>
+<tr><td>外部输出</td><td>主榜：跨平台聚合与统一热度（含 6 小时、24 小时、7 天）</td><td>高</td><td>7</td></tr>
+<tr><td>外部输出</td><td>单个榜单与回看（带位次变化）；各平台第一与正在上升；报架</td><td>中 × 3</td><td>15</td></tr>
+<tr><td>外部输出</td><td>变化时间线</td><td>低</td><td>4</td></tr>
+<tr><td>外部查询</td><td>打开报告 PDF；生成进度；某一期解读；搜索条目；数据源运行状况</td><td>中 × 5</td><td>20</td></tr>
+<tr><td>外部查询</td><td>抓取记录；解读功能的现状；最近发表的解读</td><td>低 × 3</td><td>9</td></tr>
+<tr><td>合计</td><td>未调节功能点 UFP</td><td></td><td>158</td></tr>
+</tbody>
+</table>
+
+<h3>二、14 个影响因子</h3>
+<p>每个打 0–5 分，合计 N = 41，CAF = 0.65 + 0.01 × 41 = 1.06，交付功能点 DFP = 158 × 1.06 ≈ 167。</p>
+<table class="stack">
+<thead><tr><th>影响因子</th><th>打分</th><th>依据</th></tr></thead>
+<tbody>
+<tr><td>数据通信</td><td>4</td><td>网页、SSE，对外连 15 个平台</td></tr>
+<tr><td>分布式数据处理</td><td>2</td><td>api 与 worker 两类进程经数据库协作</td></tr>
+<tr><td>性能目标</td><td>3</td><td>查询 P95 &lt; 200 ms 等明确指标（2.3）</td></tr>
+<tr><td>系统配置要求</td><td>2</td><td>一台机器加 Docker 即可</td></tr>
+<tr><td>事务率</td><td>2</td><td>每天约 3,000 次抓取，个位数 QPS（2.4）</td></tr>
+<tr><td>联机数据录入</td><td>1</td><td>只有生成解读、手动抓取等少量输入</td></tr>
+<tr><td>最终用户效率</td><td>4</td><td>时间线拖动、键盘操作、搜索、生成进度提示</td></tr>
+<tr><td>联机更新</td><td>2</td><td>在线登记解读</td></tr>
+<tr><td>复杂的处理逻辑</td><td>5</td><td>事件聚合、统一热度、选稿、校对与重写、排版</td></tr>
+<tr><td>可复用性</td><td>3</td><td>插件注册、端口与适配器</td></tr>
+<tr><td>易安装性</td><td>3</td><td>make install、make db</td></tr>
+<tr><td>易操作性</td><td>4</td><td>自动调度、熔断自愈、崩溃后续跑、回放模式</td></tr>
+<tr><td>多工作场所</td><td>1</td><td>单站点</td></tr>
+<tr><td>设施变更</td><td>5</td><td>新数据源只加一段 YAML，换模型只改配置</td></tr>
+</tbody>
+</table>
+
+<h3>三、交叉验证</h3>
+<p>GB/T 36964—2018 与 DB11/T 1010—2013 的预估功能点法只数数据功能：UFP = 35 × 内部逻辑文件 + 15 × 外部接口文件 = 35 × 5 + 15 × 1 = 190。和上面的 167 相差 13%，在同一量级。国标建议用不同方法交叉验证，差距大时再请专家评审。</p>
+
+<h3>四、工作量与费用</h3>
+<p>工作量 = 规模 × 功能点耗时率，就是课上的「工作量 = 规模 / 生产率」。耗时率取 CSBMK-2022 全行业基准（人时/功能点）：P25 3.96、P50 7.01、P75 12.55。规模调整因子取 1.00（已交付的部分，CSBMK-2022 第 4.8 节）；1 人月按 176 人时（DB11/T 1010）。</p>
+<div class="bars" role="img" aria-label="工作量：P25 3.8 人月，P50 6.7 人月，P75 11.9 人月">
+<div class="bar"><span>P25 · 661 人时</span><div><i style="width:31.6%">3.8 人月</i></div></div>
+<div class="bar"><span>P50 · 1,171 人时</span><div><i style="width:55.9%">6.7 人月</i></div></div>
+<div class="bar"><span>P75 · 2,096 人时</span><div><i style="width:100%">11.9 人月</i></div></div>
+</div>
+<p>费用 = 人月数 × 人月费率。CSBMK-2022 表 4.7 里北京是 32,343 元/人月，含直接与间接人力成本、间接非人力成本和合理利润，不含直接非人力成本；三档分别约 12.2 万、21.5 万、38.5 万元。换成你们所在城市的费率重算即可。</p>
+<p class="sub">这是「换一支普通商业团队来做要多少」的估算，不是你们实际花的时间。计数有主观成分，课件 13.2 自己也列了功能点方法的不足；答辩时把边界和假设讲清楚就行。</p>
+</section>
+
+<section id="docs">
+<h2>一份 DESIGN.md 覆盖了 GB/T 8567 里 9 种文档的内容</h2>
+<p>课件第 14 章按 GB/T 8567—2006 列了 17 种基本文档，老师的「文档编写指南」给了逐份的模板。设计文档 17 节第 8 条也写过：需要 Word 版的需求规格、概要设计、详细设计时，可以从这份文档拆分导出。</p>
+<div class="groups">
+<div><h3 class="ok">有对应 · 9 种</h3><ul>
+<li>软件开发计划 → 16 迭代计划与风险</li>
+<li>软件需求规格说明 → 1、2</li>
+<li>系统/子系统设计说明 → 3、4</li>
+<li>软件设计说明 → 5、6</li>
+<li>接口设计说明 → 8.1 REST 接口，6.5 的模型与排版端口</li>
+<li>数据库设计说明 → 7</li>
+<li>用户手册 → README、18.4 运行方式</li>
+<li>测试计划 → 13</li>
+<li>测试报告 → 18.2 验证结果</li>
+</ul></div>
+<div><h3 class="re">只有一部分 · 4 种</h3><ul>
+<li>可行性分析报告 → 15 数据源实测、2.4 容量估算、3.2 放弃的方案；缺经济可行性，可用上面的估算补</li>
+<li>接口需求规格说明 → 8.1 只写了设计</li>
+<li>软件配置管理计划 → git、锁文件、迁移脚本；CI 尚未配置</li>
+<li>软件质量保证计划 → 13 节的测试目标，没有单独成文</li>
+</ul></div>
+<div><h3 class="no">没有 · 4 种</h3><ul>
+<li>开发进度月报、软件产品规格说明、软件版本说明：周期短，可以不做</li>
+<li>项目开发总结报告：答辩后补一份最有用</li>
+</ul></div>
+</div>
+</section>
+
+<section id="sources">
+<h2>依据与核对</h2>
+<p>课程资料：学习通「软件工程」课程的「资料」页，共 31 个文件。用到第 5–15 章课件、附件 3 教学大纲模板、出卷系统案例、文档编写指南、GB/T 36964—2018、DB11/T 1010—2013、CSBMK-2022。第 1–4 章课件不在资料里（「教师课件」文件夹对学生是空的），这几章按大纲对照；「作业」「考试」两栏目前是空的。</p>
+<p>项目：docs/DESIGN.md v0.5（工作区里的版本）与代码。2026 年 12 月 17 日在本机实际跑过：后端单元 360、契约 89、集成 69 个测试全部通过；前端 124 个全部通过；import-linter 9 条契约满足；覆盖率用 coverage.py 统计，环路复杂度用 ruff 的 mccabe 规则量得。</p>
+</section>
+</main>
+
+<footer><div class="wrap"><p>BuzzHive 课程对照 · 2026 年 12 月 17 日整理</p></div></footer>
+
+<script>
+{
+  for (const b of document.querySelectorAll('[data-copy]')) {
+    b.addEventListener('click', async () => {
+      const src = document.getElementById(b.dataset.copy);
+      try { await navigator.clipboard.writeText(src.textContent); b.textContent = '已复制'; }
+      catch (e) { b.textContent = '复制不了，请手动选中'; }
+      setTimeout(() => { b.textContent = '复制'; }, 1800);
+    });
+  }
+}
+</script>
+</body>
+</html>
