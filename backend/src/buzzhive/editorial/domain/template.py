@@ -11,6 +11,7 @@ from collections.abc import Sequence
 from buzzhive.editorial.domain.draft import Draft, Section
 from buzzhive.editorial.domain.material import Dossier, Material
 from buzzhive.editorial.domain.period import EditionKind
+from buzzhive.editorial.domain.projects import project_draft
 from buzzhive.editorial.domain.scope import ScopeKind
 
 CATEGORY_LABELS = {"general": "综合热点", "tech": "技术社区", "finance": "金融市场"}
@@ -23,6 +24,8 @@ _LATIN_THEN_CJK = re.compile(f"([A-Za-z0-9%])([{_CJK}])")
 
 
 def compose_template(dossier: Dossier) -> Draft:
+    if dossier.scope.is_project_guide:
+        return project_draft(dossier, {})
     materials = dossier.materials
     top = materials[0]
     span = "这一天" if dossier.period.kind is EditionKind.DAILY else "这一周"

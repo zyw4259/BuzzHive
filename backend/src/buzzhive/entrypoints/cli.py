@@ -326,9 +326,10 @@ async def cmd_brief(c: Container, args: argparse.Namespace) -> int:
 
     print(f"\n{draft.headline}\n{'=' * _width(draft.headline)}\n")
     print(plain(draft.lead))
-    print("\n要点")
-    for line in draft.highlights:
-        print(f"  · {plain(line)}")
+    if draft.highlights:
+        print("\n要点")
+        for line in draft.highlights:
+            print(f"  · {plain(line)}")
     for section in draft.sections:
         print(f"\n【{section.title}】{section.kicker}")
         for paragraph in section.paragraphs:

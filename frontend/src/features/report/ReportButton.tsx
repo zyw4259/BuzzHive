@@ -7,6 +7,7 @@ import {
   useState,
 } from "react";
 
+import type { EditionKind } from "@/api/client";
 import {
   type ScopeChoice,
   scopeKey,
@@ -24,8 +25,9 @@ interface ReportButtonProps {
   scope: ScopeChoice;
   /** 解读单个平台时，平台的名字 */
   sourceName?: string | undefined;
-  /** 正在看的时刻；null 表示现在。面板默认解读这个时刻所在的那一天 */
+  /** 正在看的时刻；null 表示现在。面板默认解读这个时刻所在的一天或一周 */
   moment: number | null;
+  initialKind?: EditionKind;
   /** 地方紧的时候（手机上的工具栏）只留图标，文字仍然读得到 */
   compact?: boolean;
 }
@@ -40,6 +42,7 @@ export function ReportButton({
   scope,
   sourceName,
   moment,
+  initialKind = "daily",
   compact = false,
 }: ReportButtonProps) {
   const [open, setOpen] = useState(false);
@@ -178,9 +181,11 @@ export function ReportButton({
       >
         {mounted && (
           <ReportPanel
+            key={`${key}:${initialKind}`}
             scope={scope}
             sourceName={sourceName}
             moment={moment}
+            initialKind={initialKind}
             open={open}
             onClose={() => {
               setOpen(false);

@@ -424,13 +424,30 @@ async def test_github_uses_the_matching_board_even_for_an_unfinished_week(app: T
         await request(app, "source:github", DAILY, "2026-12-07")
     await ingest(app, ("github-trending-daily",))
     for kind, key in [(DAILY, "2026-12-07"), (WEEKLY, THIS_WEEK)]:
-        app.model.script(answer())
+        first = "让编程助手按需查找工具输出" if kind is DAILY else "在个人电脑上运行模型"
+        purposes = {"S1": first, **{f"S{i}": None for i in range(2, 11)}}
+        app.model.script(answer({"projects": purposes}))
         edition = await generate(app, "source:github", kind, key)
         assert edition.status == EditionStatus.PUBLISHED
+        assert edition.writer is Writer.MODEL
+        assert edition.draft is not None
+        assert edition.draft.sections[0].paragraphs == (f"{first}[S1]",)
+        assert len(edition.draft.sections) == len(edition.materials) == 10
+        assert app.renderer.documents[-1].project_guide
+        assert "当天的日报" not in app.model.calls[-1][1].content
         assert {a.feed_slug for m in edition.materials for a in m.story.appearances} == {
             f"github-trending-{kind.value}"
         }
         assert all(m.story.daily_peaks for m in edition.materials)
+        assert any(m.story.lead.language for m in edition.materials)
+        for m, section in zip(edition.materials, edition.draft.sections, strict=True):
+            item = m.story.lead
+            assert section.title == item.title
+            assert section.refs == [m.ref]
+            if item.language:
+                assert item.language in section.kicker
+            if item.heat is not None:
+                assert f"新增 Star 峰值 {item.heat:,.0f}" in section.kicker
 
 
 async def test_a_weekly_edition_builds_on_the_published_dailies(app: TestApp) -> None:

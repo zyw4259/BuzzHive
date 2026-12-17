@@ -36,6 +36,11 @@ class Scope:
     def source(self) -> str | None:
         return self.value if self.kind is ScopeKind.SOURCE else None
 
+    @property
+    def is_project_guide(self) -> bool:
+        """只有 GitHub 单平台刊期按仓库出刊，技术领域和全网仍按话题写。"""
+        return self.source == "github"
+
     @classmethod
     def all(cls) -> Self:
         return cls(ScopeKind.ALL)

@@ -312,6 +312,37 @@ describe("解读按钮", () => {
     expect(panel().queryByText(/还没过完/)).not.toBeInTheDocument(); // 那一天已经结束
   });
 
+  it("从 GitHub 周榜打开是周报，也能切到昨天的日榜项目", async () => {
+    const user = userEvent.setup();
+    mocked.shelf.mockResolvedValue(shelf(day("2026-12-12", 12), "source:github"));
+    mocked.requestEdition.mockRejectedValueOnce(new Error("测试请求"));
+    mount(
+      <ReportButton
+        scope={{ src: "github" }}
+        sourceName="GitHub"
+        initialKind="weekly"
+        moment={null}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "解读" }));
+    expect(await panel().findByText("本周")).toBeInTheDocument();
+    expect(panel().getByRole("button", { name: "生成GitHub周报" })).toBeEnabled();
+    expect(panel().getByText("Trending 周榜")).toBeInTheDocument();
+    expect(panel().getByText(/项目用途/)).toBeInTheDocument();
+
+    await user.click(panel().getByRole("radio", { name: "日报" }));
+    expect(panel().getByText("Trending 日榜")).toBeInTheDocument();
+    expect(panel().getByText("今天")).toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: "前一天" }));
+    expect(panel().getByText("昨天")).toBeInTheDocument();
+    await user.click(panel().getByRole("button", { name: "生成GitHub日报" }));
+    expect(mocked.requestEdition).toHaveBeenCalledWith({
+      kind: "daily",
+      period: "2026-12-11",
+      scope: "source:github",
+    });
+  });
+
   it("箭头翻到别的一天；没有数据的那天写不出报告", async () => {
     const user = userEvent.setup();
     mount(<ReportButton scope={{}} moment={null} />);

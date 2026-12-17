@@ -38,6 +38,7 @@ import { Steps } from "./Steps";
 interface ReportPanelProps {
   scope: ScopeChoice;
   sourceName?: string | undefined;
+  initialKind: EditionKind;
   /** 正在看的时刻；null 表示现在 */
   moment: number | null;
   open: boolean;
@@ -65,12 +66,14 @@ type Issue = Pick<
 export function ReportPanel({
   scope,
   sourceName,
+  initialKind,
   moment,
   open,
   onClose,
 }: ReportPanelProps) {
   const key = scopeKey(scope);
-  const [kind, setKind] = useState<EditionKind>("daily");
+  const projects = scope.src === "github";
+  const [kind, setKind] = useState<EditionKind>(initialKind);
   // 读者自己翻到的那一期；null 表示跟着正在看的时刻走
   const [picked, setPicked] = useState<string | null>(null);
   const now = useNow();
@@ -155,7 +158,9 @@ export function ReportPanel({
         <div>
           <h3 className={styles.title}>解读报告</h3>
           <p className={styles.about}>
-            让模型读完这段时间的榜单，排成一份 PDF。
+            {projects
+              ? "开源报 · 热门项目 Top 10、项目用途与选型对照"
+              : "让模型读完这段时间的榜单，排成一份 PDF。"}
           </p>
         </div>
         <button
@@ -180,11 +185,13 @@ export function ReportPanel({
           <div className={styles.what}>
             <b>{name}</b>
             <span className="tnum">
-              {label
-                ? label.kind === "source"
-                  ? "这一个平台的榜单"
-                  : `${label.sources} 个平台的榜单`
-                : "正在看的这张榜"}
+              {projects
+                ? `Trending ${kind === "weekly" ? "周榜" : "日榜"}`
+                : label
+                  ? label.kind === "source"
+                    ? "这一个平台的榜单"
+                    : `${label.sources} 个平台的榜单`
+                  : "正在看的这张榜"}
             </span>
           </div>
           <Segmented
@@ -265,7 +272,7 @@ export function ReportPanel({
               <dt>素材</dt>
               <dd className="tnum">
                 这一{unit}有 <b>{slot.entries.toLocaleString("en-US")}</b>{" "}
-                条在榜
+                {projects ? "个仓库上榜" : "条在榜"}
                 {slot.closed ? "" : `，这一${unit}还没过完，写到现在为止`}
               </dd>
             </div>
@@ -276,8 +283,11 @@ export function ReportPanel({
                   <Skeleton width="10em" />
                 ) : editorial.data.model ? (
                   <>
-                    <b>{editorial.data.model}</b>，每句话标出依据
+                    <b>{editorial.data.model}</b>
+                    {projects ? "，结合仓库简介和可用的 README 解读" : "，每句话标出依据"}
                   </>
+                ) : projects ? (
+                  "还没有配置模型，保留仓库简介原文"
                 ) : (
                   "还没有配置模型，会按规则生成一份简版"
                 )}
@@ -317,6 +327,7 @@ export function ReportPanel({
       {slot && view === "ready" && issue?.report && (
         <Ready
           issue={issue}
+          projects={projects}
           title={title}
           unit={unit}
           fellBack={
@@ -402,6 +413,7 @@ function Working({ job }: { job: ReportJob }) {
 
 interface ReadyProps {
   issue: Issue;
+  projects: boolean;
   title: string;
   unit: string;
   /** 配了模型，这一版却是按规则生成的：模型当时没有用上 */
@@ -414,6 +426,7 @@ interface ReadyProps {
 /** 已经有一份报告：第一页的缩略图、标题、几页多大，打开或下载。 */
 function Ready({
   issue,
+  projects,
   title,
   unit,
   fellBack,
@@ -460,7 +473,9 @@ function Ready({
       {fellBack && (
         <p className={styles.fallback}>
           <b>这一版没有用上模型</b>
-          ，是按规则生成的简版，只列出最热的事，没有归纳。原因写在报告第一页。
+          {projects
+            ? "，保留榜单提供的仓库简介原文。原因写在报告第一页。"
+            : "，是按规则生成的简版，只列出最热的事，没有归纳。原因写在报告第一页。"}
         </p>
       )}
       <div className={styles.actions}>

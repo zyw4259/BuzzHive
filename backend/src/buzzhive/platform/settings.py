@@ -57,6 +57,7 @@ class Settings(BaseSettings):
     # 解读（日报、周报）
     editorial_timezone: str = "Asia/Shanghai"  # 按这个时区切「一天」「一周」
     editorial_daily_limit: int = Field(default=60, ge=1)  # 24 小时内至多手动生成几版
+    github_readmes: bool = True  # 仅在生成 GitHub 项目解读时取公开 README 摘录
     editorial_concurrency: int = Field(default=2, ge=1)  # 一个进程同时生成几版
     # 接口进程里是否也运行刊期执行器。演示时常常只开接口进程，所以默认打开；
     # 与 worker 里的执行器同时运行也不会重复领取。

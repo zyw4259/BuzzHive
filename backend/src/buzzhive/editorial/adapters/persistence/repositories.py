@@ -439,6 +439,7 @@ def _material_to_json(material: Material) -> dict[str, Any]:
     story = material.story
     return {
         "ref": material.ref,
+        "readme": material.readme,
         "id": str(story.id),
         "heat": story.heat,
         "score": story.score,
@@ -464,6 +465,7 @@ def _material_to_json(material: Material) -> dict[str, Any]:
                 "label": item.label,
                 "heat": item.heat,
                 "heat_label": item.heat_label,
+                "language": item.language,
                 "published_at": None
                 if item.published_at is None
                 else item.published_at.isoformat(),
@@ -476,6 +478,7 @@ def _material_to_json(material: Material) -> dict[str, Any]:
 def _material_from_json(data: Mapping[str, Any]) -> Material:
     return Material(
         ref=data["ref"],
+        readme=data.get("readme"),
         story=Candidate(
             id=UUID(data["id"]),
             heat=data["heat"],
@@ -504,6 +507,7 @@ def _material_from_json(data: Mapping[str, Any]) -> Material:
                     label=item["label"],
                     heat=item["heat"],
                     heat_label=item["heat_label"],
+                    language=item.get("language"),
                     published_at=(
                         None
                         if item["published_at"] is None

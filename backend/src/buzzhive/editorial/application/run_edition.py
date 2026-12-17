@@ -12,6 +12,7 @@ import contextlib
 import logging
 import time
 from collections.abc import AsyncGenerator, Callable
+from dataclasses import replace
 from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
@@ -22,6 +23,7 @@ from buzzhive.editorial.application.ports import (
     EditorialUowFactory,
     Harvest,
     ProgressBoard,
+    ProjectDocuments,
     ReportRenderer,
     StorySource,
 )
@@ -60,6 +62,7 @@ class RunEdition:
         clock: Clock,
         tz: ZoneInfo,
         model_name: str | None,
+        project_documents: ProjectDocuments | None = None,
         lease: timedelta = DEFAULT_LEASE,
         preview_interval: float = PREVIEW_INTERVAL,
     ) -> None:
@@ -72,6 +75,7 @@ class RunEdition:
         self._clock = clock
         self._tz = tz
         self._model_name = model_name
+        self._project_documents = project_documents
         self._lease = lease
         self._preview_interval = preview_interval
 
@@ -147,13 +151,22 @@ class RunEdition:
             ),
         )
         await reporter.selected(dossier)
+        if dossier.scope.is_project_guide and self._project_documents is not None:
+            names = [m.story.title for m in dossier.materials]
+            docs = await self._project_documents.excerpts(names)
+            dossier = replace(
+                dossier,
+                materials=tuple(
+                    replace(m, readme=docs.get(m.story.title)) for m in dossier.materials
+                ),
+            )
         return dossier
 
     # ------------------------------------------------------------ 撰写与校对
 
     async def _write(self, dossier: Dossier, reporter: _Reporter) -> Manuscript:
         daily_notes: dict[str, tuple[str, str]] = {}
-        if dossier.period.kind is EditionKind.WEEKLY:
+        if dossier.period.kind is EditionKind.WEEKLY and not dossier.scope.is_project_guide:
             # 周报在日报之上再归纳一层：那几天发表过的日报，把标题和导语附给模型
             keys = [day.key for day in dossier.period.days(self._tz)]
             briefs = await self._queries.latest(dossier.scope.key, EditionKind.DAILY, keys)
@@ -182,6 +195,7 @@ class RunEdition:
         await reporter.enter("typeset")
         document = build_report(
             scope_label=edition.scope_label,
+            project_guide=dossier.scope.is_project_guide,
             period=dossier.period,
             revision=edition.revision,
             final=dossier.final,

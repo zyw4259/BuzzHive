@@ -112,6 +112,7 @@ def _candidate(story: WindowStory) -> Candidate:
 def _appearance(member: WindowMember) -> Appearance:
     entry = member.entry
     feed = entry.feed
+    language = entry.extra.get("language") if feed.source_slug == "github" else None
     return Appearance(
         source_slug=feed.source_slug,
         source_name=feed.source_name,
@@ -129,6 +130,7 @@ def _appearance(member: WindowMember) -> Appearance:
         heat=entry.peak_heat,
         heat_label=feed.heat_label,
         published_at=entry.published_at,
+        language=language.strip() if isinstance(language, str) and language.strip() else None,
     )
 
 

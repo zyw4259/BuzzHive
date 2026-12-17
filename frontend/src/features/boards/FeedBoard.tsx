@@ -169,6 +169,7 @@ export function FeedBoard() {
             <ReportButton
               scope={{ src: source.source_slug }}
               sourceName={source.source_name}
+              initialKind={slug === "github-trending-weekly" ? "weekly" : "daily"}
               moment={moment.queried}
             />
           )}

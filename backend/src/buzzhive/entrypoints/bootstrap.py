@@ -24,6 +24,7 @@ from buzzhive.content.application.rolling_boards import RollingBoards
 from buzzhive.content.application.window_stories import ListWindowStories
 from buzzhive.content.events import ItemsIngested
 from buzzhive.editorial.adapters.content_gateway import ContentStorySource
+from buzzhive.editorial.adapters.github_readmes import GitHubReadmes
 from buzzhive.editorial.adapters.llm.openai_compatible import OpenAICompatibleModel
 from buzzhive.editorial.adapters.llm.unconfigured import UnconfiguredModel
 from buzzhive.editorial.adapters.persistence.repositories import (
@@ -213,6 +214,9 @@ def build_container(
             clock=clock,
             tz=tz,
             model_name=model.name or None,
+            project_documents=GitHubReadmes(settings.http_user_agent)
+            if settings.github_readmes and settings.http_mode == "live" and model.name
+            else None,
         ),
         browse_shelf=BrowseShelf(stories=stories, queries=editions, clock=clock, tz=tz),
         feed_status=SqlFeedStatusQuery(engine),

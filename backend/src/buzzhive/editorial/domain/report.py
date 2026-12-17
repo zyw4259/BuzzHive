@@ -14,9 +14,10 @@ from buzzhive.editorial.domain.draft import Draft
 from buzzhive.editorial.domain.edition import Usage, Writer
 from buzzhive.editorial.domain.material import Appearance, Material, WindowStats
 from buzzhive.editorial.domain.period import EditionKind, Period
+from buzzhive.editorial.domain.projects import project_facts
 
 BRAND = "BuzzHive"
-LAYOUT = "a4-3"  # 版式的版本，记在每份报告上；版面有读者看得出的变化时加一
+LAYOUT = "a4-5"  # 版式的版本，记在每份报告上；版面有读者看得出的变化时加一
 _WEEKDAYS = "一二三四五六日"
 _CITATION = re.compile(r"\[(S\d{1,3})\]")
 # 汉字与西文、数字之间的空格。排版引擎自己会在这种地方留一个固定的小间距，
@@ -70,6 +71,10 @@ class ReportMaterial:
     cited: bool  # 正文有没有用到
     places: tuple[Place, ...]
     more: int  # 还有几个平台没有列出
+    language: str
+    rank: int | None
+    stars: int | None
+    readme: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -105,6 +110,7 @@ class ReportDocument:
     brand: str
     title: str  # 全网日报
     scope: str  # 全网
+    project_guide: bool
     kind: str  # daily 或 weekly
     kind_label: str  # 日报 或 周报
     period_key: str  # 2026-12-12 或 2026-W50
@@ -142,6 +148,7 @@ class ReportDocument:
 def build_report(
     *,
     scope_label: str,
+    project_guide: bool = False,
     period: Period,
     revision: int,
     final: bool,
@@ -164,10 +171,16 @@ def build_report(
     # 模板撰写时 notes 里是「为什么没有用上模型」；模型撰写时是校对提醒
     cause = notes[0] if notes and not by_model else ""
     listed = tuple(_material(material, material.ref in cited) for material in materials)
+    facts = (
+        {m.ref: project_facts(m.story.lead, period.kind) for m in materials}
+        if project_guide
+        else {}
+    )
     return ReportDocument(
         brand=BRAND,
         title=f"{scope_label}{kind_label}",
         scope=scope_label,
+        project_guide=project_guide,
         kind=period.kind.value,
         kind_label=kind_label,
         period_key=period.key,
@@ -193,7 +206,9 @@ def build_report(
         sections=tuple(
             ReportSection(
                 title=tidy(section.title),
-                kicker=tidy(section.kicker),
+                kicker=""
+                if section.refs and section.kicker == facts.get(section.refs[0])
+                else tidy(section.kicker),
                 paragraphs=tuple(runs(text) for text in section.paragraphs),
                 refs=_refs(section.paragraphs),
             )
@@ -294,6 +309,10 @@ def _material(material: Material, cited: bool) -> ReportMaterial:
             for item in places[:MAX_PLACES]
         ),
         more=max(0, len(places) - MAX_PLACES),
+        language=lead.language or "",
+        rank=lead.best_rank,
+        stars=int(lead.heat) if lead.source_slug == "github" and lead.heat is not None else None,
+        readme=bool(material.readme),
     )
 
 

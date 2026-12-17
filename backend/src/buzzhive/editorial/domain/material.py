@@ -15,6 +15,7 @@ from buzzhive.editorial.domain.period import EditionKind, Period
 from buzzhive.editorial.domain.scope import Scope, ScopeKind
 
 # 每一期的素材件数
+PROJECT_LIMIT = 10
 _LIMITS: dict[tuple[bool, EditionKind], int] = {
     (False, EditionKind.DAILY): 40,  # 全网、领域
     (False, EditionKind.WEEKLY): 60,
@@ -47,6 +48,7 @@ class Appearance:
     heat: float | None  # 平台自己的热度数值（窗口内的峰值）
     heat_label: str | None  # 这个数值的含义：热度、播放、星标……
     published_at: datetime | None
+    language: str | None = None  # 仓库的主要编程语言
 
 
 @dataclass(frozen=True, slots=True)
@@ -78,6 +80,7 @@ class Material:
 
     ref: str  # S1、S2……
     story: Candidate
+    readme: str | None = None  # 出刊时补充的项目文档摘录，不参与历史排名
 
 
 @dataclass(frozen=True, slots=True)
@@ -127,6 +130,8 @@ class Dossier:
 
 
 def material_limit(scope: Scope, kind: EditionKind) -> int:
+    if scope.is_project_guide:
+        return PROJECT_LIMIT
     return _LIMITS[(scope.kind is ScopeKind.SOURCE, kind)]
 
 

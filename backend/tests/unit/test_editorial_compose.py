@@ -7,7 +7,7 @@
 """
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import timedelta
 from typing import Any
 
@@ -17,6 +17,7 @@ from buzzhive.editorial.adapters.llm.unconfigured import UnconfiguredModel
 from buzzhive.editorial.application.compose import Composer
 from buzzhive.editorial.application.ports import ChatMessage, Completion, LanguageModel
 from buzzhive.editorial.application.prompts import (
+    PROJECT_SYSTEM,
     PROMPT_VERSION,
     SYSTEM,
     instruction,
@@ -27,6 +28,7 @@ from buzzhive.editorial.domain.draft import Problem, Review, Severity
 from buzzhive.editorial.domain.edition import Manuscript, Usage, Writer
 from buzzhive.editorial.domain.errors import ModelRejected, ModelUnavailable
 from buzzhive.editorial.domain.material import Dossier
+from buzzhive.editorial.domain.period import Period
 from buzzhive.editorial.domain.scope import Scope, ScopeKind
 from buzzhive.editorial.domain.template import compose_template
 from tests.conftest import ScriptedModel
@@ -315,6 +317,139 @@ async def test_weekly_material_includes_published_dailies_for_the_model() -> Non
     material = model.calls[0][1].content
     assert "# 逐日脉络" in material
     assert "当天的日报：《周二的日报标题》周二的导语。" in material
+
+
+# ---------------------------------------------------------------- GitHub 项目导读
+
+
+def github(period: Period = DAY) -> Dossier:
+    first = candidate("team/map", "github", excerpt="Draw maps from CSV files.", rank=2)
+    return dossier(
+        [
+            replace(first, appearances=(replace(first.lead, language="Rust", heat=1234),)),
+            candidate("team/books", "github", excerpt="A collection of 52 free books."),
+            candidate("team/unknown", "github"),
+        ],
+        scope=Scope.parse("source:github"),
+        scope_label="GitHub",
+        period=period,
+    )
+
+
+@pytest.mark.parametrize(("period", "board"), [(DAY, "日榜"), (WEEK, "周榜")])
+async def test_github_explains_each_repository_in_ranking_order(period: Period, board: str) -> None:
+    model = ScriptedModel(
+        answer(
+            {
+                "projects": {
+                    "S2": "收录了 52 本免费图书。",
+                    "S1": "把 CSV 数据绘成地图。",
+                    "S3": "编造的功能",
+                    "S90": "不存在的仓库",
+                }
+            }
+        )
+    )
+    material = github(period)
+    manuscript, _ = await write(model, material, daily_notes={DAY.key: ("日榜项目", "不要混入")})
+    system, prompt = model.calls[0]
+    assert system.content == PROJECT_SYSTEM
+    assert f"GitHub Trending {board}" in prompt.content
+    assert period.label in prompt.content
+    assert "Draw maps from CSV files." in prompt.content
+    assert "日榜项目" not in prompt.content
+    assert "跨平台" not in prompt.content
+    assert manuscript.writer is Writer.MODEL
+    draft = manuscript.draft
+    assert draft.refs == ["S1", "S2", "S3"]
+    assert [s.title for s in draft.sections] == [m.story.title for m in material.materials]
+    first, second, missing = draft.sections
+    assert first.kicker == f"Rust · {board}最高第 2 名 · 新增 Star 峰值 1,234"
+    assert first.paragraphs == ("把 CSV 数据绘成地图[S1]。",)
+    assert second.paragraphs == ("收录了 52 本免费图书[S2]。",)
+    assert "Star" not in second.kicker
+    assert "无法确认具体用途" in missing.paragraphs[0]
+    assert draft.watch == ()
+
+
+async def test_github_repairs_omissions_and_checks_numbers_against_one_repository() -> None:
+    model = ScriptedModel(
+        answer({"projects": {"S1": "能绘制 52 张地图。"}}),
+        answer({"projects": {"S1": "把 CSV 数据绘成地图。", "S2": "带有其他项目的引用[S1]"}}),
+        ModelUnavailable("HTTP 503"),
+    )
+    manuscript, observer = await write(model, github())
+    assert "projects.S1" in model.calls[1][-1].content
+    assert "projects.S2" in model.calls[1][-1].content
+    assert observer.reviews[0][1].errors
+    assert manuscript.writer is Writer.MODEL
+    first, second, _ = manuscript.draft.sections
+    assert first.paragraphs == ("把 CSV 数据绘成地图[S1]。",)
+    assert second.paragraphs == ("仓库简介原文：A collection of 52 free books.[S2]",)
+
+
+async def test_github_never_publishes_a_generic_article_even_after_repairs() -> None:
+    material = github()
+    for model in (ScriptedModel(answer(), answer(), answer()), UnconfiguredModel()):
+        manuscript, _ = await write(model, material)
+        assert manuscript.writer is Writer.TEMPLATE
+        assert manuscript.draft == compose_template(material)
+        assert "Draw maps from CSV files." in manuscript.draft.sections[0].paragraphs[0]
+        assert manuscript.draft.sections[2].refs == ["S3"]
+
+
+async def test_github_rejects_repeated_boilerplate_but_accepts_insufficient_evidence() -> None:
+    repeated = "开发者对这一领域的关注持续升温。"
+    model = ScriptedModel(
+        answer({"projects": {"S1": repeated, "S2": repeated}}),
+        answer({"projects": {"S1": "把 CSV 数据绘成地图。", "S2": None}}),
+    )
+    manuscript, _ = await write(model, github())
+    assert "重复" in model.calls[1][-1].content
+    assert manuscript.draft.sections[0].paragraphs == ("把 CSV 数据绘成地图[S1]。",)
+    assert "仓库简介原文" in manuscript.draft.sections[1].paragraphs[0]
+
+
+async def test_github_skips_the_model_when_no_description_is_available() -> None:
+    material = dossier([candidate("owner/empty", "github")], scope=Scope.parse("source:github"))
+    manuscript, _ = await write(ScriptedModel(), material)
+    assert manuscript.usage.calls == 0
+    assert "未提供仓库简介" in manuscript.draft.sections[0].paragraphs[0]
+
+
+async def test_github_readme_supports_the_lead_examples_and_caveats_without_an_excerpt() -> None:
+    source = github()
+    last = replace(source.materials[-1], readme="Generate SVG maps from a table of 32 cities.")
+    material = replace(source, materials=(*source.materials[:-1], last))
+    payload = {
+        "headline": "把城市表格画成地图",
+        "lead": "这款工具能把 32 座城市画在地图上。[S3]",
+        "highlights": ["从表格出发可以看这两个工具。[S1][S3]"],
+        "projects": {
+            "S1": "把 CSV 数据绘成地图。",
+            "S2": None,
+            "S3": {
+                "title": "把城市表格转为地图",
+                "purpose": "读取 32 座城市的表格并生成 SVG 地图。",
+                "example": "比如拿自己的城市表绘制一张地图。",
+                "caveat": "需要先核对输入表格的格式。",
+            },
+        },
+    }
+    bad = {**payload, "highlights": ["这个项目里有 52 本书。[S3]", "引用错了。[S9]"]}
+    model = ScriptedModel(answer(bad), answer(payload))
+    manuscript, observer = await write(model, material)
+    assert len(observer.reviews[0][1].warnings) == 2
+    assert "Generate SVG maps" in model.calls[0][1].content
+    assert manuscript.draft.headline == payload["headline"]
+    assert manuscript.draft.lead == payload["lead"]
+    assert manuscript.draft.highlights == ("从表格出发可以看这两个工具。[S1][S3]",)
+    section = manuscript.draft.sections[-1]
+    assert section.title == "team/unknown"
+    assert section.kicker == "把城市表格转为地图"
+    assert section.refs == ["S3"]
+    assert section.paragraphs[1].startswith("场景：")
+    assert section.paragraphs[2].startswith("留意：")
 
 
 # ---------------------------------------------------------------- 给模型的材料

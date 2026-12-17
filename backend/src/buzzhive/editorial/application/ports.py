@@ -73,6 +73,12 @@ class ReportRenderer(Protocol):
 # ---------------------------------------------------------------- 取材
 
 
+class ProjectDocuments(Protocol):
+    async def excerpts(self, names: Sequence[str]) -> Mapping[str, str]:
+        """按 owner/repo 返回公开 README 摘录，缺失的仓库略过。"""
+        ...
+
+
 @dataclass(frozen=True, slots=True)
 class Harvest:
     """窗口内的全部候选，以及取材的读数。"""

@@ -21,6 +21,8 @@ from buzzhive.editorial.domain.edition import Usage, Writer
 from buzzhive.editorial.domain.errors import TypesettingError
 from buzzhive.editorial.domain.material import Dossier
 from buzzhive.editorial.domain.report import LAYOUT, ReportDocument, build_report
+from buzzhive.editorial.domain.scope import Scope
+from buzzhive.editorial.domain.template import compose_template
 from tests.editorial_support import (
     NOW,
     TZ,
@@ -51,6 +53,7 @@ def document(
     by_model = writer is Writer.MODEL
     return build_report(
         scope_label=material.scope_label,
+        project_guide=material.scope.is_project_guide,
         period=material.period,
         revision=2,
         final=material.final,
@@ -271,12 +274,80 @@ def test_the_sparsest_edition_still_typesets(renderer: TypstReportRenderer) -> N
     assert report.pages == 1
 
 
+def test_github_guide_links_each_description_directly_to_its_repo(
+    renderer: TypstReportRenderer,
+) -> None:
+    material = dossier(
+        [
+            candidate(f"team/tool-{i}", "github", excerpt=f"绘制地图的工具{i}", rank=i)
+            for i in range(1, 11)
+        ],
+        scope=Scope.parse("source:github"),
+        scope_label="GitHub",
+        period=WEEK,
+    )
+    draft = compose_template(material)
+    report = renderer.render(document(material, draft=draft, writer=Writer.TEMPLATE))
+    text = text_of(report.pdf)
+    assert "周榜精选：10个热门项目" in text
+    assert "规则简版" in text
+    assert "入选素材热度" not in text
+    assert "三个平台" not in text
+    assert bookmarks_of(report.pdf) == [s.title for s in draft.sections]
+    assert set(links_of(report.pdf)[0]) == {m.story.lead.url for m in material.materials}
+    for i in range(1, 11):
+        assert f"绘制地图的工具{i}" in text
+        assert f"周榜最高第{i}名" in text
+
+
 def test_a_long_edition_runs_over_several_pages(renderer: TypstReportRenderer) -> None:
     material = sample_dossier(60)
     report = renderer.render(document(material))
 
     assert report.pages >= 3
     assert material.materials[-1].story.title in text_of(report.pdf)  # 最后一件也在
+
+
+def test_project_feature_index_and_inner_pages(renderer: TypstReportRenderer) -> None:
+    material = dossier(
+        [candidate(f"maps/cities-{i}", "github", rank=i) for i in range(1, 11)],
+        scope=Scope.parse("source:github"),
+        scope_label="GitHub",
+    )
+    first, *rest = material.materials
+    story = replace(
+        first.story, appearances=(replace(first.story.lead, heat=1234, language="Rust"),)
+    )
+    material = replace(material, materials=(replace(first, story=story, readme="Maps"), *rest))
+    draft = Draft(
+        headline="城市表格怎么变成地图？",
+        lead="这两个项目从不同的数据源出发。[S1][S2]",
+        highlights=("想给文章配图，先看地图导出格式。[S1]",),
+        sections=tuple(
+            Section(
+                title=m.story.title,
+                kicker=f"把城市数据绘制成地图{m.ref[1:]}",
+                paragraphs=(
+                    f"把地理坐标和读数一起写在表格里，工具会把每行数据对应的位置标到地图上[{m.ref}]。",
+                    f"场景：比如把本月各城降雨量画在一起，比较各地降雨情况[{m.ref}]。",
+                    f"留意：导入之前要统一不同表格里的计量单位[{m.ref}]。",
+                ),
+            )
+            for m in material.materials
+        ),
+        watch=(),
+    )
+    report = renderer.render(document(material, draft=draft))
+    front, left, right = ["".join(p.extract_text().split()) for p in read(report.pdf).pages]
+    assert "项目速览" in front
+    assert "cities-10" in front
+    assert "1,234" in front
+    assert "maps/cities-1" in left
+    assert "maps/cities-10" in right
+    assert "计量单位" in right
+    external, internal = links_of(report.pdf)
+    assert internal >= 10
+    assert first.story.lead.url + "#readme" in external
 
 
 # ---------------------------------------------------------------- 一篇放不下时怎么拆

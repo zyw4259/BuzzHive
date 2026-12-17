@@ -14,6 +14,7 @@ from zoneinfo import ZoneInfo
 
 from buzzhive.editorial.application.ports import ChatMessage, LanguageModel
 from buzzhive.editorial.application.prompts import (
+    PROJECT_SYSTEM,
     PROMPT_VERSION,
     SYSTEM,
     render_dossier,
@@ -30,6 +31,7 @@ from buzzhive.editorial.domain.draft import (
 from buzzhive.editorial.domain.edition import Manuscript, Usage, Writer
 from buzzhive.editorial.domain.errors import ModelError, ModelNotConfigured
 from buzzhive.editorial.domain.material import Dossier
+from buzzhive.editorial.domain.projects import review_projects
 from buzzhive.editorial.domain.template import compose_template
 
 log = logging.getLogger(__name__)
@@ -68,6 +70,10 @@ class Composer:
         *,
         daily_notes: Mapping[str, tuple[str, str]] | None = None,
     ) -> Manuscript:
+        if dossier.scope.is_project_guide and not any(
+            m.readme or (m.story.lead.excerpt or "").strip() for m in dossier.materials
+        ):
+            return self._by_template(dossier, "榜单没有提供仓库简介", Usage())
         facts = render_dossier(dossier, self._tz, daily_notes=daily_notes)
         try:
             return await self._by_model(dossier, facts, observer)
@@ -85,7 +91,9 @@ class Composer:
     async def _by_model(
         self, dossier: Dossier, facts: str, observer: WritingObserver
     ) -> Manuscript:
-        opening = [ChatMessage("system", SYSTEM), ChatMessage("user", facts)]
+        projects = dossier.scope.is_project_guide
+        system = PROJECT_SYSTEM if projects else SYSTEM
+        opening = [ChatMessage("system", system), ChatMessage("user", facts)]
         messages = opening
         usage = Usage()
         best: Review | None = None
@@ -114,7 +122,11 @@ class Composer:
                 duration_ms=completion.duration_ms,
             )
             raw = extract_json(completion.text)
-            outcome = review(raw, refs=dossier.refs, facts=facts)
+            outcome = (
+                review_projects(raw, dossier)
+                if projects
+                else review(raw, refs=dossier.refs, facts=facts)
+            )
             await observer.reviewed(round_no, outcome)
 
             if outcome.draft is not None and (
@@ -149,7 +161,8 @@ class Composer:
             notes = (*interrupted, *(str(problem) for problem in best.warnings))
             return self._manuscript(best.draft, usage, notes)
 
-        rescued = salvage(raw, refs=dossier.refs)
+        # 项目导读在逐项校对时已经保留了可用说明，不能再用通用文章替代。
+        rescued = None if projects else salvage(raw, refs=dossier.refs)
         if rescued is not None:
             notes = (
                 "模型的输出没有完全通过校对，已删去没有依据的句子",
