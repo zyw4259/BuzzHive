@@ -56,8 +56,7 @@ class RequestEdition:
             raise RequestRefused("no_data", "这段时间没有采集到任何内容，写不出解读")
 
         async with self._uow_factory() as uow:
-            # 同一期的并发请求在这里排队，修订号因此不会撞
-            await uow.editions.lock(info.scope.key, kind, period.key)
+            await uow.editions.lock_requests()
             active = await uow.editions.find_active(info.scope.key, kind, period.key)
             if active is not None:
                 return active

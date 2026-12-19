@@ -59,7 +59,16 @@ class FetchFeed:
             snapshot = await uow.feeds.get(feed_id)
         if snapshot is None:
             raise LookupError(f"Feed 不存在：{feed_id}")
+        return await self._fetch(snapshot)
 
+    async def by_slug(self, slug: str) -> FetchReport | None:
+        """手动抓取。复用找到的 Feed，避免入口自行开事务后再按 ID 重查。"""
+        async with self._uow_factory() as uow:
+            snapshot = await uow.feeds.get_by_slug(slug)
+        return None if snapshot is None else await self._fetch(snapshot)
+
+    async def _fetch(self, snapshot: Feed) -> FetchReport:
+        feed_id = snapshot.id
         # 取数在事务之外进行：网络请求可能很慢，不能占着数据库连接与行锁。
         started_at = self._clock.now()
         t0 = time.perf_counter()

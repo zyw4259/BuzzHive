@@ -4,7 +4,10 @@
  * 类型来自后端导出的 OpenAPI 定义（npm run gen:api），所以接口一改，
  * 这里用错的地方在编译时就会报出来。
  */
+import { get, post, type Query } from "./http";
 import type { components } from "./schema";
+
+export { ApiError } from "./http";
 
 type Schemas = components["schemas"];
 
@@ -31,132 +34,41 @@ export type ReportFile = Schemas["ReportOut"];
 export type Shelf = Schemas["ShelfOut"];
 export type ShelfSlot = Schemas["SlotOut"];
 
-/** 接口调用失败。status 为 0 表示根本没连上服务。 */
-export class ApiError extends Error {
-  readonly status: number;
-
-  constructor(status: number, message: string) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-  }
-
-  get unreachable(): boolean {
-    return this.status === 0;
-  }
-}
-
-type Params = Record<string, string | number | undefined>;
-
-interface RequestOptions {
-  params?: Params;
-  method?: "GET" | "POST";
-  /** 随请求发送的 JSON */
-  body?: unknown;
-  signal?: AbortSignal;
-}
-
-async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(options.params ?? {})) {
-    if (value !== undefined) query.set(key, String(value));
-  }
-  const url = query.size > 0 ? `${path}?${query.toString()}` : path;
-
-  let response: Response;
-  try {
-    response = await fetch(url, {
-      method: options.method ?? "GET",
-      signal: options.signal ?? null,
-      headers:
-        options.body === undefined
-          ? { Accept: "application/json" }
-          : { Accept: "application/json", "Content-Type": "application/json" },
-      body: options.body === undefined ? null : JSON.stringify(options.body),
-    });
-  } catch (cause) {
-    if (cause instanceof DOMException && cause.name === "AbortError") throw cause;
-    throw new ApiError(0, "连不上 BuzzHive 服务");
-  }
-
-  if (!response.ok) {
-    throw new ApiError(response.status, await describeFailure(response));
-  }
-  return (await response.json()) as T;
-}
-
-async function describeFailure(response: Response): Promise<string> {
-  // 开发时后端没启动，Vite 的转发会返回 502
-  if (response.status === 502 || response.status === 504) return "连不上 BuzzHive 服务";
-  try {
-    const body: unknown = await response.json();
-    if (typeof body === "object" && body !== null && "detail" in body) {
-      const { detail } = body;
-      if (typeof detail === "string") return detail;
-    }
-  } catch {
-    // 不是 JSON，落到下面的通用说法
-  }
-  return `服务返回了错误（${response.status}）`;
-}
-
-const slug = encodeURIComponent;
-
 export const api = {
-  wall: (args: { at?: string | undefined; limit?: number }, signal?: AbortSignal) =>
-    request<Wall>("/api/v1/wall", { params: { at: args.at, limit: args.limit }, signal }),
+  wall: (query: Query<"/api/v1/wall">, signal?: AbortSignal) =>
+    get("/api/v1/wall", { query, signal }),
 
-  stories: (
-    args: { at?: string | undefined; category?: string | undefined; hours?: number; order?: "heat" | "new"; limit?: number },
-    signal?: AbortSignal,
-  ) => request<Stories>("/api/v1/stories", { params: args, signal }),
+  stories: (query: Query<"/api/v1/stories">, signal?: AbortSignal) =>
+    get("/api/v1/stories", { query, signal }),
 
-  board: (
-    feed: string,
-    args: { at?: string | undefined; limit?: number; hours?: number },
-    signal?: AbortSignal,
-  ) =>
-    request<Board>(`/api/v1/feeds/${slug(feed)}/board`, {
-      params: args,
-      signal,
-    }),
+  board: (slug: string, query: Query<"/api/v1/feeds/{slug}/board">, signal?: AbortSignal) =>
+    get("/api/v1/feeds/{slug}/board", { path: { slug }, query, signal }),
 
-  timeline: (
-    args: { hours: number; bucketMinutes: number; feed?: string | undefined },
-    signal?: AbortSignal,
-  ) =>
-    request<TimelineData>("/api/v1/timeline", {
-      params: { hours: args.hours, bucket_minutes: args.bucketMinutes, feed: args.feed },
-      signal,
-    }),
+  timeline: (query: Query<"/api/v1/timeline">, signal?: AbortSignal) =>
+    get("/api/v1/timeline", { query, signal }),
 
   search: (q: string, signal?: AbortSignal) =>
-    request<SearchHit[]>("/api/v1/search", { params: { q, limit: 30 }, signal }),
+    get("/api/v1/search", { query: { q, limit: 30 }, signal }),
 
-  feeds: (signal?: AbortSignal) => request<FeedStatus[]>("/api/v1/feeds", { signal }),
+  feeds: (signal?: AbortSignal) => get("/api/v1/feeds", { signal }),
 
-  runs: (feed: string, signal?: AbortSignal) =>
-    request<FetchRun[]>(`/api/v1/feeds/${slug(feed)}/runs`, { params: { limit: 24 }, signal }),
+  runs: (slug: string, signal?: AbortSignal) =>
+    get("/api/v1/feeds/{slug}/runs", { path: { slug }, query: { limit: 24 }, signal }),
 
-  runNow: (feed: string) =>
-    request<FetchReport>(`/api/v1/admin/feeds/${slug(feed)}/run`, { method: "POST" }),
+  runNow: (slug: string) => post("/api/v1/admin/feeds/{slug}/run", { path: { slug } }),
 
-  editorial: (signal?: AbortSignal) => request<Editorial>("/api/v1/editorial", { signal }),
+  editorial: (signal?: AbortSignal) => get("/api/v1/editorial", { signal }),
 
   shelf: (scope: string, signal?: AbortSignal) =>
-    request<Shelf>("/api/v1/editions/shelf", { params: { scope }, signal }),
+    get("/api/v1/editions/shelf", { query: { scope }, signal }),
 
-  /** 按 ID 取一版解读：状态、进度，发表之后还有报告的地址。 */
   edition: (id: string, signal?: AbortSignal) =>
-    request<Edition>(`/api/v1/editions/${slug(id)}`, { signal }),
+    get("/api/v1/editions/{edition_id}", { path: { edition_id: id }, signal }),
 
   recentEditions: (signal?: AbortSignal) =>
-    request<EditionBrief[]>("/api/v1/editions", { params: { limit: 6 }, signal }),
+    get("/api/v1/editions", { query: { limit: 6 }, signal }),
 
-  /** 登记一版解读，生成在后台进行。同一期已经在生成时，返回的是那一版。 */
-  requestEdition: (body: { kind: EditionKind; period: string; scope: string }) =>
-    request<Edition>("/api/v1/editions", { method: "POST", body }),
+  requestEdition: (body: Schemas["EditionRequestIn"]) => post("/api/v1/editions", { body }),
 };
 
-/** 某一版解读的生成进度（SSE）的地址。 */
-export const editionEventsUrl = (id: string) => `/api/v1/editions/${slug(id)}/events`;
+export const editionEventsUrl = (id: string) => `/api/v1/editions/${encodeURIComponent(id)}/events`;

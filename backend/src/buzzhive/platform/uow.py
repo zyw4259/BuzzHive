@@ -6,13 +6,10 @@
 
 from types import TracebackType
 from typing import Self
-from uuid import UUID
 
-from sqlalchemy import insert
-from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine, AsyncTransaction
 
-from buzzhive.platform.outbox import outbox_events, processed_events
+from buzzhive.platform.outbox import enqueue
 from buzzhive.shared.events import DomainEvent
 
 
@@ -25,9 +22,15 @@ class SqlUnitOfWork:
 
     async def __aenter__(self) -> Self:
         self._conn = await self._engine.connect()
-        self._tx = await self._conn.begin()
-        self._events = []
-        self._bind(self._conn)
+        try:
+            self._tx = await self._conn.begin()
+            self._events = []
+            self._bind(self._conn)
+        except BaseException:
+            await self._conn.close()
+            self._conn = None
+            self._tx = None
+            raise
         return self
 
     async def __aexit__(
@@ -58,39 +61,9 @@ class SqlUnitOfWork:
     def add_event(self, event: DomainEvent) -> None:
         self._events.append(event)
 
-    async def claim_event(self, consumer: str, event_id: UUID) -> bool:
-        """幂等消费：登记「consumer 处理过 event_id」。
-
-        返回 False 表示之前已经处理过，调用方应当直接返回。
-        登记与业务写入在同一个事务里，所以要么都生效要么都不生效。
-        """
-        # 用 RETURNING 判断这一行是不是本次插入的。不用 rowcount：
-        # 驱动对 INSERT 语句不保证给出可靠的 rowcount。
-        inserted = await self.conn.execute(
-            pg_insert(processed_events)
-            .values(consumer=consumer, event_id=event_id)
-            .on_conflict_do_nothing()
-            .returning(processed_events.c.event_id)
-        )
-        return inserted.first() is not None
-
     async def commit(self) -> None:
         if self._tx is None:
             raise RuntimeError("工作单元尚未进入（缺少 async with）")
-        if self._events:
-            await self.conn.execute(
-                insert(outbox_events),
-                [
-                    {
-                        "id": event.event_id,
-                        "event_type": event.event_type,
-                        "payload": event.model_dump(mode="json"),
-                        "occurred_at": event.occurred_at,
-                        # 与中继使用同一个时钟（应用时钟），不混用数据库的 now()
-                        "next_attempt_at": event.occurred_at,
-                    }
-                    for event in self._events
-                ],
-            )
-            self._events = []
+        await enqueue(self.conn, self._events)
         await self._tx.commit()
+        self._events.clear()

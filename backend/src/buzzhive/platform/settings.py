@@ -18,7 +18,7 @@ class Settings(BaseSettings):
 
     # 出站 HTTP
     http_mode: Literal["live", "replay", "record"] = "live"
-    http_user_agent: str = "BuzzHive/0.1 (news aggregator; course project)"
+    http_user_agent: str = "BuzzHive/0.1 (news aggregator)"
     http_timeout_seconds: float = Field(default=15.0, gt=0)
     http_max_attempts: int = Field(default=3, ge=1)
     http_rate_per_second: float = Field(default=2.0, gt=0)  # 每个目标主机
@@ -59,8 +59,7 @@ class Settings(BaseSettings):
     editorial_daily_limit: int = Field(default=60, ge=1)  # 24 小时内至多手动生成几版
     github_readmes: bool = True  # 仅在生成 GitHub 项目解读时取公开 README 摘录
     editorial_concurrency: int = Field(default=2, ge=1)  # 一个进程同时生成几版
-    # 接口进程里是否也运行刊期执行器。演示时常常只开接口进程，所以默认打开；
-    # 与 worker 里的执行器同时运行也不会重复领取。
+    # 单独启动 API 时也能生成报告。独立部署 worker 时可关闭接口进程里的执行器。
     edition_runner: bool = True
     # 排报告（PDF）时额外去哪些目录找字体，逗号分隔。macOS 自带中文字体，不用填；
     # 没装中文字体的机器（多数 Linux 服务器）把字体文件放进一个目录，在这里指给它。

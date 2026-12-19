@@ -80,3 +80,18 @@ fetch_runs = Table(
     Column("error", Text),
 )
 Index("ix_fetch_runs_feed_started", fetch_runs.c.feed_id, fetch_runs.c.started_at.desc())
+
+# 空榜没有位次行。回看时还需从抓取记录里定位它，滚动榜则需要额外读到未变化的观测。
+_empty_snapshot = (fetch_runs.c.outcome == "changed") & (fetch_runs.c.entry_count == 0)
+Index(
+    "ix_fetch_runs_empty",
+    fetch_runs.c.feed_id,
+    fetch_runs.c.finished_at,
+    postgresql_where=_empty_snapshot,
+)
+Index(
+    "ix_fetch_runs_observations",
+    fetch_runs.c.feed_id,
+    fetch_runs.c.finished_at,
+    postgresql_where=(fetch_runs.c.outcome == "unchanged") | _empty_snapshot,
+)

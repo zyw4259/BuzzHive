@@ -31,7 +31,7 @@ async def test_sync_catalog_is_idempotent(app: TestApp) -> None:
     feeds = await app.scalar("SELECT count(*) FROM feeds")
     assert feeds == FEED_COUNT  # 夹具里已经同步过一次
 
-    result = await app.container.sync_catalog.execute()
+    result = await app.container.feeds.sync.execute()
 
     assert (result.feeds_created, result.feeds_updated, result.feeds_retired) == (0, FEED_COUNT, 0)
     assert await app.scalar("SELECT count(*) FROM feeds") == FEED_COUNT
@@ -43,7 +43,7 @@ async def test_sync_catalog_staggers_first_runs_and_keeps_operator_switch(app: T
     assert distinct == FEED_COUNT  # 首次抓取时间彼此错开，不会同时打出所有请求
 
     await app.execute("UPDATE feeds SET enabled = false WHERE slug = 'weibo-hot'")
-    await app.container.sync_catalog.execute()
+    await app.container.feeds.sync.execute()
     assert await app.scalar("SELECT enabled FROM feeds WHERE slug = 'weibo-hot'") is False
 
 
@@ -52,7 +52,7 @@ async def test_sync_catalog_staggers_first_runs_and_keeps_operator_switch(app: T
 
 async def test_all_feeds_flow_from_fetch_to_board(app: TestApp) -> None:
     """用录像把全部 Feed 抓一遍：抓取 → 发件箱 → 入库 → 可查询。"""
-    statuses = await app.container.feed_status.list_status()
+    statuses = await app.container.feeds.status.list_status()
     counts: dict[str, int] = {}
     for status in statuses:
         report = await app.fetch(status.slug, deliver=False)
@@ -65,7 +65,7 @@ async def test_all_feeds_flow_from_fetch_to_board(app: TestApp) -> None:
     assert await app.scalar("SELECT count(*) FROM outbox_events WHERE dispatched_at IS NULL") == 0
 
     for status in statuses:
-        view = await app.container.boards.board(status.slug, limit=100)
+        view = await app.container.content.boards.board(status.slug, limit=100)
         assert view is not None
         assert len(view.entries) == counts[status.slug], status.slug
         if status.kind == "ranking":
@@ -121,7 +121,7 @@ async def test_redelivered_event_has_no_effect(app: TestApp) -> None:
     before = await counts()
     assert before[0] == 50
 
-    # 模拟中继在「处理完成」与「标记已投递」之间崩溃：事件会被再投递一次。
+    # 模拟人工回放已投递的历史事件，现有内容和后续事件都不应重复写入。
     await app.execute("UPDATE outbox_events SET dispatched_at = NULL")
     redelivered = await app.container.relay.drain()
 
@@ -151,7 +151,7 @@ async def test_handler_failure_is_retried_later_and_blocks_nothing(app: TestApp)
     )
     # 失败的那次处理整体回滚，没有留下半截数据
     assert await app.scalar("SELECT count(*) FROM processed_events") == 1
-    view = await app.container.boards.board("zhihu-hot")
+    view = await app.container.content.boards.board("zhihu-hot")
     assert view is not None
     assert len(view.entries) == 30
 
@@ -200,7 +200,7 @@ async def test_failing_source_opens_breaker_and_is_isolated(app: TestApp) -> Non
     assert degraded == 1
 
     # 熔断期间调度器不会再领取它，其他 Feed 不受影响
-    claimed = await app.container.claim_due_feeds.execute(limit=50)
+    claimed = await app.container.feeds.claim.execute(limit=50)
     assert "v2ex-hot" not in {c.slug for c in claimed}
     assert len(claimed) == FEED_COUNT - 1
     assert (await app.fetch("csdn-hot")).outcome is FetchOutcome.CHANGED
@@ -209,7 +209,7 @@ async def test_failing_source_opens_breaker_and_is_isolated(app: TestApp) -> Non
     del app.gateway.failures["v2ex-hot"]
     app.gateway.set_v2ex_board("甲", "乙", "丙")
     app.clock.advance(timedelta(minutes=30))
-    assert "v2ex-hot" in {c.slug for c in await app.container.claim_due_feeds.execute(limit=50)}
+    assert "v2ex-hot" in {c.slug for c in await app.container.feeds.claim.execute(limit=50)}
     assert (await app.fetch("v2ex-hot")).outcome is FetchOutcome.CHANGED
     assert await app.scalar("SELECT breaker_state FROM feeds WHERE slug = 'v2ex-hot'") == "closed"
 
@@ -220,9 +220,7 @@ async def test_failing_source_opens_breaker_and_is_isolated(app: TestApp) -> Non
 async def test_concurrent_schedulers_never_claim_the_same_feed(app: TestApp) -> None:
     app.clock.advance(timedelta(minutes=1))  # 所有 Feed 都已到期
 
-    batches = await asyncio.gather(
-        *(app.container.claim_due_feeds.execute(limit=8) for _ in range(4))
-    )
+    batches = await asyncio.gather(*(app.container.feeds.claim.execute(limit=8) for _ in range(4)))
 
     claimed = [c.slug for batch in batches for c in batch]
     assert len(claimed) == len(set(claimed)) == FEED_COUNT
@@ -230,18 +228,18 @@ async def test_concurrent_schedulers_never_claim_the_same_feed(app: TestApp) -> 
 
 async def test_claimed_feed_is_released_after_lease_if_worker_dies(app: TestApp) -> None:
     app.clock.advance(timedelta(minutes=1))
-    assert len(await app.container.claim_due_feeds.execute(limit=50)) == FEED_COUNT
-    assert await app.container.claim_due_feeds.execute(limit=50) == []  # 租期内不会重复领取
+    assert len(await app.container.feeds.claim.execute(limit=50)) == FEED_COUNT
+    assert await app.container.feeds.claim.execute(limit=50) == []  # 租期内不会重复领取
 
     # 工作进程领取后崩溃、没有回写结果：租期（5 分钟）过后可以被重新领取
     app.clock.advance(timedelta(minutes=6))
-    assert len(await app.container.claim_due_feeds.execute(limit=50)) == FEED_COUNT
+    assert len(await app.container.feeds.claim.execute(limit=50)) == FEED_COUNT
 
 
 async def test_disabled_feed_is_not_scheduled(app: TestApp) -> None:
     await app.execute("UPDATE feeds SET enabled = false WHERE slug = 'weibo-hot'")
     app.clock.advance(timedelta(minutes=1))
-    claimed = await app.container.claim_due_feeds.execute(limit=50)
+    claimed = await app.container.feeds.claim.execute(limit=50)
     assert "weibo-hot" not in {c.slug for c in claimed}
 
 
@@ -257,7 +255,7 @@ async def test_time_machine_returns_the_board_as_it_was(app: TestApp) -> None:
     await app.fetch("v2ex-hot")  # T0 + 1h
 
     async def titles(at: object = None) -> list[str]:
-        view = await app.container.boards.board("v2ex-hot", at=at)  # pyright: ignore[reportArgumentType]
+        view = await app.container.content.boards.board("v2ex-hot", at=at)  # pyright: ignore[reportArgumentType]
         assert view is not None
         return [entry.title for entry in view.entries]
 
@@ -268,7 +266,7 @@ async def test_time_machine_returns_the_board_as_it_was(app: TestApp) -> None:
     assert await titles(T0 + timedelta(days=1)) == ["丁", "甲", "丙"]
 
     # 在榜记录：甲首次上榜在 T0，最高到过第 1；丁首次上榜在一小时后
-    view = await app.container.boards.board("v2ex-hot", at=T0 + timedelta(hours=1))
+    view = await app.container.content.boards.board("v2ex-hot", at=T0 + timedelta(hours=1))
     assert view is not None
     by_title = {entry.title: entry for entry in view.entries}
     assert by_title["甲"].first_seen_at == T0
@@ -288,7 +286,7 @@ async def test_board_reports_rank_changes_and_neighbouring_snapshots(app: TestAp
     app.gateway.set_v2ex_board("甲", "丁", "丙")
     await app.fetch("v2ex-hot")  # T0 + 2h
 
-    middle = await app.container.boards.board("v2ex-hot", at=T0 + timedelta(minutes=90))
+    middle = await app.container.content.boards.board("v2ex-hot", at=T0 + timedelta(minutes=90))
     assert middle is not None
     assert middle.captured_at == T0 + timedelta(hours=1)
     assert middle.previous_captured_at == T0
@@ -300,12 +298,12 @@ async def test_board_reports_rank_changes_and_neighbouring_snapshots(app: TestAp
         ("丙", 3, 3),
     ]
 
-    first = await app.container.boards.board("v2ex-hot", at=T0)
+    first = await app.container.content.boards.board("v2ex-hot", at=T0)
     assert first is not None
     assert (first.previous_captured_at, first.next_captured_at) == (None, T0 + timedelta(hours=1))
     assert all(entry.previous_rank is None for entry in first.entries)
 
-    latest = await app.container.boards.board("v2ex-hot")
+    latest = await app.container.content.boards.board("v2ex-hot")
     assert latest is not None
     assert latest.next_captured_at is None
     assert [(e.title, e.previous_rank) for e in latest.entries] == [("甲", 2), ("丁", 1), ("丙", 3)]
@@ -326,7 +324,7 @@ async def test_linuxdo_section_snapshots_include_empty_days_and_stay_off_main_bo
     del app.gateway.bodies[slug]
     assert (await app.fetch(slug)).entry_count == 10
 
-    boards = app.container.boards
+    boards = app.container.content.boards
     first = await boards.board(slug, at=T0)
     empty = await boards.board(slug, at=T0 + 2 * step)
     latest = await boards.board(slug)
@@ -343,7 +341,7 @@ async def test_linuxdo_section_snapshots_include_empty_days_and_stay_off_main_bo
     assert changes is not None
     assert [b.at for b in changes] == [T0, T0 + step, T0 + 3 * step]
     assert await boards.timeline(since=T0, bucket=step) == []
-    stories = await app.container.list_stories.execute()
+    stories = await app.container.content.stories.execute()
     assert stories is not None
     assert stories.total == 0
     assert [f.slug for f in stories.feeds if f.source_slug == "linuxdo"] == ["linuxdo-top-daily"]
@@ -354,7 +352,7 @@ async def test_wall_shows_platform_boards_in_catalog_order(app: TestApp) -> None
     await app.fetch("v2ex-hot")
     await app.fetch("sina-finance-live")
 
-    wall = await app.container.boards.wall(limit=2)
+    wall = await app.container.content.boards.wall(limit=2)
 
     assert [view.feed.slug for view in wall] == [
         f.slug for f in FEEDS if not f.config.get("section")
@@ -379,7 +377,7 @@ async def test_wall_shows_platform_boards_in_catalog_order(app: TestApp) -> None
 
     assert by_slug["weibo-hot"].entries == []  # 还没抓过的榜单照样列出，只是没有条目
 
-    before = await app.container.boards.wall(at=T0 - timedelta(minutes=1))
+    before = await app.container.content.boards.wall(at=T0 - timedelta(minutes=1))
     assert all(view.entries == [] for view in before)
 
 
@@ -397,7 +395,7 @@ async def test_timeline_counts_changes_per_bucket(app: TestApp) -> None:
     await app.fetch("v2ex-hot")  # 内容没变：不产生快照，时间线上不应出现
 
     since = T0 - timedelta(hours=1)
-    everything = await app.container.boards.timeline(since=since, bucket=ten_minutes)
+    everything = await app.container.content.boards.timeline(since=since, bucket=ten_minutes)
     assert everything is not None
     assert [(b.at, b.feeds, b.changes) for b in everything] == [
         (T0, 1, 1),
@@ -410,7 +408,7 @@ async def test_timeline_counts_changes_per_bucket(app: TestApp) -> None:
     # 新上榜条目数：T0 是甲乙丙三条；一小时后是丁，加上流型抓到的全部快讯
     assert [b.new_items for b in everything] == [3, 1 + flashes]  # pyright: ignore[reportOperatorIssue]
 
-    only_v2ex = await app.container.boards.timeline(
+    only_v2ex = await app.container.content.boards.timeline(
         since=since, bucket=ten_minutes, feed_slug="v2ex-hot"
     )
     assert only_v2ex is not None
@@ -420,11 +418,13 @@ async def test_timeline_counts_changes_per_bucket(app: TestApp) -> None:
     ]
 
     # 桶更大时，落在同一个桶里的变化合并计数
-    coarse = await app.container.boards.timeline(since=since, bucket=timedelta(hours=6))
+    coarse = await app.container.content.boards.timeline(since=since, bucket=timedelta(hours=6))
     assert coarse is not None
     assert [(b.feeds, b.changes) for b in coarse] == [(2, 3)]
 
-    unknown = await app.container.boards.timeline(since=since, bucket=ten_minutes, feed_slug="x")
+    unknown = await app.container.content.boards.timeline(
+        since=since, bucket=ten_minutes, feed_slug="x"
+    )
     assert unknown is None
 
 
@@ -433,7 +433,7 @@ async def test_search_matches_title_or_excerpt_literally(app: TestApp) -> None:
     await app.fetch("v2ex-hot")
 
     async def titles(query: str) -> set[str]:
-        return {hit.title for hit in await app.container.boards.search(query)}
+        return {hit.title for hit in await app.container.content.boards.search(query)}
 
     assert await titles("显卡") == {"降价 50% 的显卡"}
     assert await titles("python") == {"Python_3 新特性"}  # 不区分大小写
@@ -443,7 +443,7 @@ async def test_search_matches_title_or_excerpt_literally(app: TestApp) -> None:
     assert await titles("的正文") == {"降价 50% 的显卡", "Python_3 新特性", "普通标题"}  # 摘要也查
     assert await titles("没有这个词") == set()
 
-    hit = (await app.container.boards.search("显卡"))[0]
+    hit = (await app.container.content.boards.search("显卡"))[0]
     assert (hit.feed_slug, hit.source_name, hit.best_rank) == ("v2ex-hot", "V2EX", 1)
     assert hit.first_seen_at == T0
 
@@ -455,7 +455,7 @@ async def test_search_returns_each_item_once_even_if_on_several_boards(app: Test
     await app.fetch("github-trending-daily")
     await app.fetch("github-trending-weekly")
 
-    hits = await app.container.boards.search("/", limit=100)
+    hits = await app.container.content.boards.search("/", limit=100)
 
     assert len(hits) > 0
     assert len(hits) == len({hit.item_id for hit in hits})
@@ -545,7 +545,7 @@ async def test_http_api_wall_timeline_and_search(app: TestApp) -> None:
 
 async def test_http_api_stories_merges_one_story_across_platforms(app: TestApp) -> None:
     await app.fetch("hackernews-top")
-    top = await app.container.boards.board("hackernews-top", limit=1)
+    top = await app.container.content.boards.board("hackernews-top", limit=1)
     assert top is not None
     assert top.entries
     title = top.entries[0].title
@@ -624,7 +624,7 @@ async def test_rolling_boards_have_distinct_windows_and_snapshot_mode(app: TestA
 
 async def test_rolling_board_merges_then_counts_and_limits(app: TestApp) -> None:
     await app.fetch("weibo-hot")
-    weibo = await app.container.boards.board("weibo-hot")
+    weibo = await app.container.content.boards.board("weibo-hot")
     assert weibo is not None
     title = weibo.entries[0].title
     app.gateway.set_v2ex_board("甲", title, "乙")

@@ -111,8 +111,8 @@ class StorySource(Protocol):
 
 
 class EditionRepository(Protocol):
-    async def lock(self, scope_key: str, kind: EditionKind, period_key: str) -> None:
-        """在当前事务里锁住这一期，使同一期的并发请求排队执行。"""
+    async def lock_requests(self) -> None:
+        """在事务内锁住入队操作，同时保护修订号和全局额度。"""
         ...
 
     async def add(self, edition: Edition) -> None: ...

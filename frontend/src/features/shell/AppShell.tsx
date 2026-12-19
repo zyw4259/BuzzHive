@@ -1,14 +1,17 @@
 import { Outlet } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import { ReportJobsProvider } from "@/features/report/jobs";
-import { CommandPalette } from "@/features/search/CommandPalette";
 import { isTyping, useHotkey } from "@/lib/hooks";
 import { Logo } from "@/ui/Icon";
 import { ToastProvider } from "@/ui/Toast";
 
 import styles from "./AppShell.module.css";
 import { TopBar } from "./TopBar";
+
+const CommandPalette = lazy(async () => ({
+  default: (await import("@/features/search/CommandPalette")).CommandPalette,
+}));
 
 /**
  * 所有页面共用的外壳：顶栏、页面内容、搜索面板、轻提示。
@@ -56,12 +59,11 @@ export function AppShell() {
             </span>
           </div>
         </footer>
-        <CommandPalette
-          open={searching}
-          onClose={() => {
-            setSearching(false);
-          }}
-        />
+        {searching && (
+          <Suspense fallback={null}>
+            <CommandPalette onClose={() => { setSearching(false); }} />
+          </Suspense>
+        )}
       </ReportJobsProvider>
     </ToastProvider>
   );

@@ -82,7 +82,7 @@ markers = [
 ]
 
 # ---------------------------------------------------------------- 架构规则
-# 对应设计文档 4.4 节的四条依赖规则，由 `lint-imports` 在 CI 中强制。
+# 模块内部装配由各自的 module.py 负责，进程资源与跨模块连接由 entrypoints 管理。
 
 [tool.importlinter]
 root_package = "buzzhive"
@@ -141,6 +141,7 @@ name = "规则 3a：content 只能通过事件定义认识 ingestion"
 type = "forbidden"
 source_modules = ["buzzhive.content"]
 forbidden_modules = [
+    "buzzhive.ingestion.module",
     "buzzhive.ingestion.domain",
     "buzzhive.ingestion.application",
     "buzzhive.ingestion.adapters",
@@ -165,6 +166,7 @@ name = "规则 3c：editorial 只能通过门面和事件定义认识 content，
 type = "forbidden"
 source_modules = ["buzzhive.editorial"]
 forbidden_modules = [
+    "buzzhive.content.module",
     "buzzhive.content.domain",
     "buzzhive.content.application",
     "buzzhive.content.adapters",
@@ -182,7 +184,7 @@ source_modules = [
 forbidden_modules = ["buzzhive.content", "buzzhive.ingestion"]
 
 [[tool.importlinter.contracts]]
-name = "规则 4：只有 entrypoints 做组装；shared 与 platform 不依赖任何限界上下文"
+name = "业务模块和基础设施都不依赖进程入口"
 type = "forbidden"
 source_modules = [
     "buzzhive.shared",
@@ -194,7 +196,7 @@ source_modules = [
 forbidden_modules = ["buzzhive.entrypoints"]
 
 [[tool.importlinter.contracts]]
-name = "规则 4（续）：shared 与 platform 不依赖限界上下文"
+name = "共享类型和基础设施不依赖具体业务"
 type = "forbidden"
 source_modules = [
     "buzzhive.shared",
@@ -205,3 +207,25 @@ forbidden_modules = [
     "buzzhive.content",
     "buzzhive.editorial",
 ]
+
+[[tool.importlinter.contracts]]
+name = "HTTP、CLI 和后台任务不直接操作数据库或外部适配器"
+type = "forbidden"
+source_modules = [
+    "buzzhive.entrypoints.api",
+    "buzzhive.entrypoints.http",
+    "buzzhive.entrypoints.cli",
+    "buzzhive.entrypoints.brief",
+    "buzzhive.entrypoints.terminal",
+    "buzzhive.entrypoints.worker",
+    "buzzhive.entrypoints.edition_loop",
+]
+forbidden_modules = [
+    "buzzhive.ingestion.adapters",
+    "buzzhive.content.adapters",
+    "buzzhive.editorial.adapters",
+    "sqlalchemy",
+    "httpx",
+    "typst",
+]
+allow_indirect_imports = true

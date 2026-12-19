@@ -8,7 +8,7 @@ help:            ## 列出全部命令
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk -F ':.*## ' '{printf "  make %-10s %s\n", $$1, $$2}'
 
 install:         ## 安装依赖（含 Python 3.14）
-	uv sync
+	uv sync --locked
 
 db-up:           ## 启动开发数据库
 	$(COMPOSE) up -d --wait
@@ -28,7 +28,7 @@ lint:            ## 代码规范与格式
 types:           ## 类型检查（严格模式）
 	uv run pyright
 
-arch:            ## 架构依赖规则（设计文档 4.4 节）
+arch:            ## 架构依赖规则（见 docs/ARCHITECTURE.md）
 	uv run lint-imports
 
 test:            ## 全部测试；集成测试需要 Docker 在运行

@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { getRouteApi, Outlet, useNavigate, useParams } from "@tanstack/react-router";
 import { useCallback, useMemo } from "react";
 
-import { feedsQuery, storiesQuery, timelineQuery, wallQuery } from "@/api/queries";
+import { timelineQuery } from "@/api/queries";
 import { formatDay, formatClock, formatSpanShort } from "@/lib/format";
 import { useMoment, useNow } from "@/lib/hooks";
 import { buildTimeline, DEFAULT_TIMELINE_RANGE, fromParam, RANGES, toParam } from "@/lib/time";
@@ -14,6 +14,7 @@ import { BoardsContext, type BoardsState } from "./context";
 import { Rail } from "./Rail";
 import { SourceChips } from "./SourceChips";
 import { TimeCard } from "./TimeCard";
+import { useBoardData } from "./useBoardData";
 
 const route = getRouteApi("/boards");
 
@@ -44,22 +45,17 @@ export function BoardsLayout() {
   const at = moment.queried === null ? undefined : toParam(moment.queried);
 
   const range = at ? undefined : search.range;
-  const stories = useQuery(storiesQuery(at, cat, range, search.sort));
-  const wall = useQuery(wallQuery(at));
-  const feeds = useQuery(feedsQuery());
+  const data = useBoardData(at, cat, range, search.sort ?? "heat", slug !== undefined);
+  const { stories, wall, feeds } = data;
   // 地址里的榜单不存在时，时间线退回全站的，回看仍然可用
-  const known = slug !== undefined && (feeds.data?.some((feed) => feed.slug === slug) ?? true);
+  const known = slug !== undefined && (feeds?.some((feed) => feed.slug === slug) ?? true);
   const timelineData = useQuery(timelineQuery(timelineRange, known ? slug : undefined));
   const timeline = useMemo(
     () => (timelineData.data ? buildTimeline(timelineData.data) : undefined),
     [timelineData.data],
   );
 
-  const { shown, queried, set } = moment;
-  const state = useMemo<BoardsState>(
-    () => ({ moment: { shown, queried, set }, at, now, cat, range }),
-    [shown, queried, set, at, now, cat, range],
-  );
+  const state: BoardsState = { ...data, moment, at, now, cat, range };
   const live = moment.shown === null;
 
   const summary = useMemo(() => {
@@ -117,7 +113,7 @@ export function BoardsLayout() {
           />
         </section>
 
-        <SourceChips feeds={feeds.data} cat={cat} current={slug} />
+        <SourceChips feeds={feeds} cat={cat} current={slug} />
 
         <div className={styles.grid}>
           <section className={`card ${styles.board ?? ""}`}>
@@ -146,8 +142,8 @@ export function BoardsLayout() {
           </section>
           <Rail
             rolling={range !== undefined}
-            boards={wall.data?.boards}
-            feeds={feeds.data}
+            boards={wall?.boards}
+            feeds={feeds}
             cat={cat}
             current={slug}
             moment={moment.queried}

@@ -1,5 +1,7 @@
 import {
   type CSSProperties,
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -18,7 +20,8 @@ import { Icon } from "@/ui/Icon";
 
 import { useReportJobs } from "./jobs";
 import styles from "./ReportButton.module.css";
-import { ReportPanel } from "./ReportPanel";
+
+const ReportPanel = lazy(async () => ({ default: (await import("./ReportPanel")).ReportPanel }));
 
 interface ReportButtonProps {
   /** 正在看的是哪张榜：某个领域、某个平台，都没有就是全网 */
@@ -180,18 +183,20 @@ export function ReportButton({
         style={{ "--shift": `${shift}px` } as CSSProperties}
       >
         {mounted && (
-          <ReportPanel
-            key={`${key}:${initialKind}`}
-            scope={scope}
-            sourceName={sourceName}
-            moment={moment}
-            initialKind={initialKind}
-            open={open}
-            onClose={() => {
-              setOpen(false);
-              trigger.current?.focus();
-            }}
-          />
+          <Suspense fallback={<span role="status">正在加载解读…</span>}>
+            <ReportPanel
+              key={`${key}:${initialKind}`}
+              scope={scope}
+              sourceName={sourceName}
+              moment={moment}
+              initialKind={initialKind}
+              open={open}
+              onClose={() => {
+                setOpen(false);
+                trigger.current?.focus();
+              }}
+            />
+          </Suspense>
         )}
       </div>
     </div>

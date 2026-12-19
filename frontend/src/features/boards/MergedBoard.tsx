@@ -1,9 +1,7 @@
-import { useQuery } from "@tanstack/react-query";
 import { getRouteApi } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 
 import type { Board } from "@/api/client";
-import { storiesQuery, STORY_BATCH, wallQuery } from "@/api/queries";
 import { RANGES } from "@/lib/time";
 import { indexFeeds, sortStories, type StoryOrder } from "@/lib/stories";
 import { useFlip } from "@/lib/useFlip";
@@ -17,6 +15,7 @@ import { useBoards } from "./context";
 import { HeatHelp } from "./HeatHelp";
 import styles from "./MergedBoard.module.css";
 import { StoryRow } from "./StoryRow";
+import { PAGE } from "./useBoardData";
 
 const route = getRouteApi("/boards/");
 
@@ -25,22 +24,10 @@ const ORDERS = [
   { value: "new", label: "最新上榜" },
 ] as const satisfies readonly { value: StoryOrder; label: string }[];
 
-/** 一次多显示几件事。 */
-const PAGE = 30;
-
 /** 主榜：各平台合在一起，同一件事只出现一次，按跨平台热度排序。 */
 export function MergedBoard() {
-  const { at, cat, moment, range } = useBoards();
-  const search = route.useSearch();
+  const { cat, moment, range, order, count, loadMore, stories, wall } = useBoards();
   const navigate = route.useNavigate();
-  const order: StoryOrder = search.sort === "new" ? "new" : "heat";
-
-  const listKey = `${cat ?? "all"}:${order}:${range ?? "snapshot"}`;
-  const [paging, setPaging] = useState({ key: listKey, count: PAGE });
-  const count = paging.key === listKey ? paging.count : PAGE;
-  const limit = Math.ceil(count / STORY_BATCH) * STORY_BATCH;
-  const stories = useQuery(storiesQuery(at, cat, range, order, limit));
-  const wall = useQuery(wallQuery(at));
 
   useEffect(() => {
     document.title = "BuzzHive 热榜";
@@ -57,9 +44,9 @@ export function MergedBoard() {
   const boards = useMemo(
     () =>
       new Map<string, Board>(
-        (wall.data?.boards ?? []).map((board) => [board.feed.slug, board]),
+        (wall?.boards ?? []).map((board) => [board.feed.slug, board]),
       ),
-    [wall.data],
+    [wall],
   );
 
   const total = (cat ? stories.data?.counts[cat] : stories.data?.total) ?? list.length;
@@ -177,9 +164,7 @@ export function MergedBoard() {
           type="button"
           className={styles.more}
           disabled={stories.isPlaceholderData}
-          onClick={() => {
-            setPaging({ key: listKey, count: count + PAGE });
-          }}
+          onClick={loadMore}
         >
           {stories.isPlaceholderData ? "正在加载…" : `再看 ${String(Math.min(PAGE, total - count))} 条`}
           <span className="tnum">还有 {total - visible.length} 条</span>

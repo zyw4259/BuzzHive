@@ -25,7 +25,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from buzzhive.editorial.application.ports import ChatMessage, Completion
 from buzzhive.editorial.domain.edition import Report
 from buzzhive.editorial.domain.report import ReportDocument
-from buzzhive.entrypoints.bootstrap import Container, build_container
+from buzzhive.entrypoints.bootstrap import Container
 from buzzhive.entrypoints.schema import metadata
 from buzzhive.ingestion.adapters.http.cassette import CassetteStore, ReplayHttpGateway
 from buzzhive.ingestion.application.fetch_feed import FetchReport
@@ -264,10 +264,8 @@ class TestApp:
 
     async def fetch(self, slug: str, *, deliver: bool = True) -> FetchReport:
         """抓取一个 Feed；deliver=True 时顺带把事件投递完（即完成入库）。"""
-        async with self.container.ingestion_uow() as uow:
-            feed = await uow.feeds.get_by_slug(slug)
-        assert feed is not None, f"没有这个 Feed：{slug}"
-        report = await self.container.fetch_feed.execute(feed.id)
+        report = await self.container.feeds.fetch.by_slug(slug)
+        assert report is not None, f"没有这个 Feed：{slug}"
         if deliver:
             await self.container.relay.drain()
         return report
@@ -291,7 +289,7 @@ async def app(engine: AsyncEngine) -> AsyncGenerator[TestApp]:
     gateway = ScriptedGateway()
     model = ScriptedModel()  # 解读用的模型：测试往它的脚本里放答案
     renderer = StubRenderer()
-    container = build_container(
+    container = Container(
         Settings(http_mode="replay", cassette_dir=CASSETTES),
         engine=engine,
         clock=clock,
@@ -299,7 +297,7 @@ async def app(engine: AsyncEngine) -> AsyncGenerator[TestApp]:
         model=model,
         renderer=renderer,
     )
-    await container.sync_catalog.execute()
+    await container.feeds.sync.execute()
     try:
         yield TestApp(
             container=container,
@@ -310,4 +308,4 @@ async def app(engine: AsyncEngine) -> AsyncGenerator[TestApp]:
             renderer=renderer,
         )
     finally:
-        await container.http.aclose()  # 引擎是会话级共享的，这里不关闭
+        await container.aclose()

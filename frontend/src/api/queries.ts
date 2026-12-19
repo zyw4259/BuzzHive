@@ -68,7 +68,7 @@ export const timelineQuery = (range: RangeKey, feed?: string) =>
     queryKey: ["timeline", range, feed ?? "all"] as const,
     queryFn: ({ signal }) =>
       api.timeline(
-        { hours: RANGES[range].hours, bucketMinutes: RANGES[range].bucketMinutes, feed },
+        { hours: RANGES[range].hours, bucket_minutes: RANGES[range].bucketMinutes, feed },
         signal,
       ),
     staleTime: MINUTE / 2,

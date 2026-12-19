@@ -1,23 +1,19 @@
-"""刊期执行器：领取排队中的解读并生成（设计文档 6.5 节「生成是一个后台任务」）。
-
-它是一个可以挂在任何进程里的循环：worker 进程里运行一个；接口进程里默认也运行一个，
-因为演示时常常只开接口进程。两处同时运行不会重复，领取用 SKIP LOCKED 加租期。
-"""
+"""API 和 worker 共用的刊期执行器。通过数据库行锁和租期协调多个进程。"""
 
 import asyncio
 import contextlib
 import logging
 
-from buzzhive.entrypoints.bootstrap import Container
+from buzzhive.editorial.module import Editorial
 
 log = logging.getLogger(__name__)
 
 
 class EditionLoop:
-    def __init__(self, container: Container, *, poll_seconds: float = 2.0) -> None:
-        self._c = container
+    def __init__(self, editorial: Editorial, *, limit: int, poll_seconds: float = 2.0) -> None:
+        self._editorial = editorial
         self._poll = poll_seconds
-        self._limit = container.settings.editorial_concurrency
+        self._limit = limit
         self._stop = asyncio.Event()
         self._wakeup = asyncio.Event()
         self._running: set[asyncio.Task[None]] = set()
@@ -45,18 +41,20 @@ class EditionLoop:
             await self._abandon()
 
     async def _claim(self) -> None:
-        while len(self._running) < self._limit:
-            edition = await self._c.claim_edition.execute()
+        while not self._stop.is_set() and len(self._running) < self._limit:
+            edition = await self._editorial.claim.execute()
             if edition is None:
                 return
             task = asyncio.create_task(
-                self._c.run_edition.execute(edition), name=f"edition:{edition.id}"
+                self._editorial.run.execute(edition), name=f"edition:{edition.id}"
             )
             self._running.add(task)
             task.add_done_callback(self._finished)
 
     def _finished(self, task: asyncio.Task[None]) -> None:
         self._running.discard(task)
+        if not task.cancelled() and (error := task.exception()) is not None:
+            log.error("解读任务异常退出 %s", task.get_name(), exc_info=error)
         self._wakeup.set()  # 空出了名额，马上看看还有没有排队的
 
     async def _abandon(self) -> None:

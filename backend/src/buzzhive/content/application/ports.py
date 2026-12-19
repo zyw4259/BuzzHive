@@ -1,14 +1,12 @@
 """内容上下文的端口。"""
 
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from types import TracebackType
-from typing import Any, Protocol, Self
+from typing import Any, Protocol
 from uuid import UUID
 
 from buzzhive.content.domain.normalize import ItemDraft
-from buzzhive.shared.events import DomainEvent
 from buzzhive.shared.types import ItemType
 
 
@@ -50,32 +48,6 @@ class BoardRepository(Protocol):
     ) -> None:
         """写入一份完整的榜单快照。同一时刻重复写入无副作用。"""
         ...
-
-
-class ContentUnitOfWork(Protocol):
-    @property
-    def items(self) -> ItemRepository: ...
-
-    @property
-    def boards(self) -> BoardRepository: ...
-
-    def add_event(self, event: DomainEvent) -> None: ...
-
-    async def claim_event(self, consumer: str, event_id: UUID) -> bool: ...
-
-    async def commit(self) -> None: ...
-
-    async def __aenter__(self) -> Self: ...
-
-    async def __aexit__(
-        self,
-        exc_type: type[BaseException] | None,
-        exc: BaseException | None,
-        tb: TracebackType | None,
-    ) -> None: ...
-
-
-ContentUowFactory = Callable[[], ContentUnitOfWork]
 
 
 # ---------------------------------------------------------------- 只读查询

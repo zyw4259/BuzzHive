@@ -112,8 +112,11 @@ export function useMoment(
 ): { shown: number | null; queried: number | null; set: (time: number | null) => void } {
   // base 记录「改动是相对于哪个网址值做的」。网址一旦变成别的值
   // （自己的提交落地了，或用户点了后退），草稿就自动失效。
-  const [draft, setDraft] = useState<{ value: number | null; base: number | null } | null>(null);
+  const [draft, setDraft] = useState({ value: committed, base: committed });
   const timer = useRef(0);
+
+  // 来自后退、前进或外部链接的新时刻使上一段拖动失效，包括尚未提交的定时器。
+  if (draft.base !== committed) setDraft({ value: committed, base: committed });
 
   const set = useCallback(
     (value: number | null) => {
@@ -130,10 +133,10 @@ export function useMoment(
     () => () => {
       window.clearTimeout(timer.current);
     },
-    [],
+    [committed],
   );
 
-  const shown = draft && draft.base === committed ? draft.value : committed;
+  const shown = draft.base === committed ? draft.value : committed;
   const queried = useThrottled(shown, 110);
   return { shown, queried, set };
 }

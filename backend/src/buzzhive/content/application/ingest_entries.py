@@ -2,7 +2,7 @@
 
 import logging
 
-from buzzhive.content.application.ports import BoardRow, ContentUowFactory
+from buzzhive.content.application.ports import BoardRepository, BoardRow, ItemRepository
 from buzzhive.content.domain.normalize import ItemDraft, normalize_entry
 from buzzhive.content.events import ItemsIngested
 from buzzhive.ingestion.events import FeedFetched
@@ -10,61 +10,37 @@ from buzzhive.shared.types import FeedKind
 
 log = logging.getLogger(__name__)
 
-CONSUMER = "content.ingest_entries"
 
+async def ingest_entries(
+    event: FeedFetched, items: ItemRepository, boards: BoardRepository
+) -> ItemsIngested | None:
+    """将一次观测写入中继提供的事务，返回需要一同提交的后续事件。"""
+    drafts = _normalize(event)
+    upserted = await items.upsert_many(event.source_id, event.item_type, drafts, event.captured_at)
+    ids = {item.external_id: item.id for item in upserted}
+    rows = [BoardRow(item_id=ids[d.external_id], rank=d.rank, heat=d.heat) for d in drafts]
+    await boards.touch_entries(event.feed_id, rows, event.captured_at)
+    snapshot = event.kind is FeedKind.RANKING and event.changed
+    if snapshot:
+        await boards.add_snapshot(event.feed_id, event.captured_at, rows)
 
-class IngestEntries:
-    """标准化 → 按唯一键写入条目（去重）→ 更新在榜记录 → 写榜单快照。
-
-    整个处理在一个事务里完成，并且幂等：
-    同一个事件被投递两次，第二次会在 claim_event 处直接返回。
-    """
-
-    def __init__(self, *, uow_factory: ContentUowFactory) -> None:
-        self._uow_factory = uow_factory
-
-    async def handle(self, event: FeedFetched) -> None:
-        drafts = _normalize(event)
-
-        async with self._uow_factory() as uow:
-            if not await uow.claim_event(CONSUMER, event.event_id):
-                log.debug("事件已处理过，跳过 id=%s", event.event_id)
-                return
-
-            upserted = await uow.items.upsert_many(
-                event.source_id, event.item_type, drafts, event.captured_at
-            )
-            ids = {item.external_id: item.id for item in upserted}
-            rows = [
-                BoardRow(item_id=ids[draft.external_id], rank=draft.rank, heat=draft.heat)
-                for draft in drafts
-            ]
-            await uow.boards.touch_entries(event.feed_id, rows, event.captured_at)
-
-            # 只有榜单的成员或位次变了才写新快照；热度的细微变化已经更新在条目上。
-            if event.kind is FeedKind.RANKING and event.changed:
-                await uow.boards.add_snapshot(event.feed_id, event.captured_at, rows)
-
-            new_ids = [item.id for item in upserted if item.inserted]
-            if new_ids:
-                uow.add_event(
-                    ItemsIngested(
-                        occurred_at=event.captured_at,
-                        feed_id=event.feed_id,
-                        feed_slug=event.feed_slug,
-                        captured_at=event.captured_at,
-                        item_ids=new_ids,
-                    )
-                )
-            await uow.commit()
-
-        log.info(
-            "ingest %s entries=%d new=%d snapshot=%s",
-            event.feed_slug,
-            len(drafts),
-            len(new_ids),
-            event.kind is FeedKind.RANKING and event.changed,
-        )
+    new_ids = [item.id for item in upserted if item.inserted]
+    log.info(
+        "ingest %s entries=%d new=%d snapshot=%s",
+        event.feed_slug,
+        len(drafts),
+        len(new_ids),
+        snapshot,
+    )
+    if not new_ids:
+        return None
+    return ItemsIngested(
+        occurred_at=event.captured_at,
+        feed_id=event.feed_id,
+        feed_slug=event.feed_slug,
+        captured_at=event.captured_at,
+        item_ids=new_ids,
+    )
 
 
 def _normalize(event: FeedFetched) -> list[ItemDraft]:

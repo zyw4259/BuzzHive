@@ -26,7 +26,6 @@ type Option =
   | { kind: "item"; id: string; hit: SearchHit };
 
 interface CommandPaletteProps {
-  open: boolean;
   onClose: () => void;
 }
 
@@ -36,19 +35,18 @@ interface CommandPaletteProps {
  *   - 在收录过的全部条目里找标题或摘要含有这些字的，回车打开原文，
  *     ⌘/Ctrl + 回车则回到它最后在榜的那个时刻去看当时的榜单。
  */
-export function CommandPalette({ open, onClose }: CommandPaletteProps) {
+export function CommandPalette({ onClose }: CommandPaletteProps) {
   const dialog = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
     const element = dialog.current;
     if (!element) return;
-    if (open && !element.open) element.showModal();
-    if (!open && element.open) element.close();
-  }, [open]);
+    if (!element.open) element.showModal();
+  }, []);
 
   // 点对话框外面的遮罩关闭。遮罩是 dialog 元素自己的一部分，所以看点击目标是不是它本身。
   const onBackdrop = (event: MouseEvent<HTMLDialogElement>) => {
-    if (event.target === event.currentTarget) onClose();
+    if (event.target === event.currentTarget) event.currentTarget.close();
   };
 
   return (
@@ -59,8 +57,7 @@ export function CommandPalette({ open, onClose }: CommandPaletteProps) {
       onClose={onClose}
       onClick={onBackdrop}
     >
-      {/* 关闭时卸载内容，下次打开是干净的状态 */}
-      {open && <Palette onClose={onClose} />}
+      <Palette onClose={() => { dialog.current?.close(); }} />
     </dialog>
   );
 }
@@ -93,11 +90,11 @@ function Palette({ onClose }: { onClose: () => void }) {
       feed,
     }));
     const itemOptions: Option[] =
-      trimmed === ""
+      trimmed === "" || settled !== trimmed || hits.isPlaceholderData
         ? []
         : (hits.data ?? []).map((hit) => ({ kind: "item", id: `item-${hit.item_id}`, hit }));
     return [...feedOptions, ...itemOptions];
-  }, [trimmed, feeds.data, hits.data]);
+  }, [trimmed, settled, feeds.data, hits.data, hits.isPlaceholderData]);
 
   const current = options[Math.min(active, options.length - 1)];
 

@@ -8,11 +8,11 @@
 
 在 GitHub 榜单上点「解读」，得到的是**开源报**。日榜默认看日报，往前翻一天就能看昨天；周榜默认看周报。头版有主打项目、选型对照和按档期位次与在榜时长选出的前 10 个仓库。点速览表跳到内页，逐个看项目怎么工作、用在什么场景、选用前要确认什么。内页的仓库名和 README 链接直达原站。模型不可用时保留仓库简介原文。
 
-设计与实现状态见 [docs/DESIGN.md](docs/DESIGN.md)，其中第 18 节是当前进度。
+开发和维护请从[当前架构与升级说明](docs/ARCHITECTURE.md)开始。课程阶段的[设计说明书](docs/DESIGN.md)保留作历史参考。
 
 ## 快速开始
 
-需要 [uv](https://docs.astral.sh/uv/)、Node.js 22 以上和 Docker。在仓库根目录：
+需要 [uv](https://docs.astral.sh/uv/)、Node.js 和 Docker。仓库中 `.nvmrc` 选择 Node.js 24，最低为 24.15.0。使用 nvm 时可先在根目录执行 `nvm install`。
 
 ```bash
 make install     # 安装后端与前端的依赖
@@ -27,6 +27,8 @@ make web         # 构建网页并启动
 ```
 
 然后打开 <http://127.0.0.1:8787>。第一轮采集需要几分钟，页面会自己更新。
+
+从已有版本升级时，保留原数据库，在仓库根目录运行 `make -C backend migrate`，然后重启 API 和 worker。迁移 `0005` 只新增两个索引。已有大量历史记录时建议在低峰期执行。
 
 ## 接入大模型
 
@@ -68,6 +70,7 @@ uv run buzzhive brief --scope source:weibo --text                        # 今�
 make dev-api     # 接口，8787 端口
 make dev-web     # 网页开发服务器，http://127.0.0.1:5173，保存即生效
 make check       # 后端与前端的全部检查
+make check-api   # 只读检查 OpenAPI 和 TypeScript 类型是否同步
 make api-types   # 后端接口改动后，重新生成前端用的类型
 make help        # 列出全部命令
 ```
@@ -88,7 +91,7 @@ uv run buzzhive sources                        # 有哪些数据源
 uv run buzzhive preview github-trending-daily  # 直接抓一次并打印
 ```
 
-离线或演示时设置 `BUZZHIVE_HTTP_MODE=replay`，抓取改为回放录制好的样本，不访问网络。
+离线验证时可以在 `backend/` 目录运行 `BUZZHIVE_HTTP_MODE=replay uv run buzzhive preview weibo-hot`。回放只替代数据源请求。想让报告也离线生成时，将 `BUZZHIVE_LLM_API_KEY` 置空。请在独立的开发库上运行回放模式的 `fetch` 或 `worker`，它们会把样本写入当前配置的数据库。
 
 ## 新增数据源
 

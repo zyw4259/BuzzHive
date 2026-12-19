@@ -11,14 +11,14 @@ import {
 } from "react";
 
 import {
-  api,
   type Edition,
-  editionEventsUrl,
   type EditionKind,
   type EditionProgress,
 } from "@/api/client";
 import { reportTitle } from "@/lib/report";
 import { useToast } from "@/ui/Toast";
+
+import { followEdition, isActive } from "./progress";
 
 /** 一份正在生成（或刚生成完）的报告。 */
 export interface ReportJob {
@@ -47,12 +47,6 @@ interface ReportJobs {
 }
 
 const ReportJobsContext = createContext<ReportJobs | null>(null);
-
-const isActive = (status: string) =>
-  status === "queued" || status === "running";
-/** 进度靠 SSE 推；多久没收到就自己去取一次（浏览器不支持、或连接被中间的代理拦住时靠它往前走） */
-const POLL_MS = 3000;
-const QUIET_MS = 6000;
 
 /**
  * 生成是后台任务，可能要一两分钟。读者点了「生成」就可以关掉面板、换一张榜接着看：
@@ -101,62 +95,9 @@ export function ReportJobsProvider({ children }: { children: ReactNode }) {
     [client, notify, patch],
   );
 
-  const subscribe = useCallback(
-    (id: string) => {
-      let heard = Date.now();
-      const source =
-        typeof EventSource === "undefined"
-          ? null
-          : new EventSource(editionEventsUrl(id));
-
-      const refresh = () => {
-        api
-          .edition(id)
-          .then((edition) => {
-            if (!isActive(edition.status)) settle(id, edition);
-            else if (edition.progress) {
-              const progress = edition.progress;
-              patch(id, (job) => ({
-                ...job,
-                status: progress.status === "queued" ? "queued" : "running",
-                progress,
-              }));
-            }
-          })
-          .catch(() => undefined); // 这一次没取到，下一轮再取
-      };
-      const onProgress = (event: MessageEvent<string>) => {
-        heard = Date.now();
-        try {
-          const progress = JSON.parse(event.data) as EditionProgress;
-          if (isActive(progress.status)) {
-            patch(id, (job) => ({
-              ...job,
-              status: progress.status === "queued" ? "queued" : "running",
-              progress,
-            }));
-          }
-        } catch {
-          // 不是完整的一条，等下一条
-        }
-      };
-      source?.addEventListener("progress", onProgress);
-      source?.addEventListener("done", refresh);
-      const timer = window.setInterval(() => {
-        if (source === null || Date.now() - heard > QUIET_MS) refresh();
-      }, POLL_MS);
-
-      return () => {
-        window.clearInterval(timer);
-        source?.close();
-      };
-    },
-    [patch, settle],
-  );
-
   const track = useCallback(
     (edition: Edition) => {
-      if (!isActive(edition.status) || subscriptions.current.has(edition.id))
+      if (!isActive(edition.status) || subscriptions.current.has(edition.id) || settled.current.has(edition.id))
         return;
       const job: ReportJob = {
         id: edition.id,
@@ -182,9 +123,19 @@ export function ReportJobsProvider({ children }: { children: ReactNode }) {
         ),
         job,
       ]);
-      subscriptions.current.set(edition.id, subscribe(edition.id));
+      const stop = followEdition(edition.id, edition.progress?.seq ?? -1, {
+        progress: (progress) => {
+          patch(edition.id, (current) => ({
+            ...current,
+            status: progress.status === "queued" ? "queued" : "running",
+            progress,
+          }));
+        },
+        complete: (result) => { settle(edition.id, result); },
+      });
+      subscriptions.current.set(edition.id, stop);
     },
-    [subscribe],
+    [patch, settle],
   );
 
   const watch = useCallback((scope: string, open: boolean) => {

@@ -59,7 +59,7 @@ describe("useMoment", () => {
   });
 
   it("网址被别处改了（比如点了后退），以网址为准", () => {
-    const { hook } = setup(null);
+    const { hook, commit } = setup(null);
 
     act(() => {
       hook.result.current.set(1000);
@@ -68,6 +68,10 @@ describe("useMoment", () => {
 
     hook.rerender({ committed: 5000 });
     expect(hook.result.current.shown).toBe(5000);
+    act(() => { vi.advanceTimersByTime(500); });
+    expect(commit).not.toHaveBeenCalled();
+    hook.rerender({ committed: null });
+    expect(hook.result.current.shown).toBeNull();
   });
 
   it("自己写进网址的值落地后，显示不会跳动", () => {

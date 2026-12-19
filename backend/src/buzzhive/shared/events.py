@@ -1,8 +1,4 @@
-"""领域事件基类。
-
-事件是限界上下文之间唯一的协作方式，属于「已发布语言」：
-各上下文的 `events.py` 定义自己发布的事件，其他上下文只允许导入这些定义。
-"""
+"""发件箱事件的公共字段。各模块的 events.py 定义具体的消息格式。"""
 
 from datetime import datetime
 from typing import ClassVar
@@ -19,7 +15,7 @@ class DomainEvent(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     event_type: ClassVar[str]
-    """事件类型名，写入发件箱，用于反序列化时查找对应的类。"""
+    """持久化的事件类型名。中继按此名称选择处理器。"""
 
     event_id: UUID = Field(default_factory=new_id)
     occurred_at: datetime

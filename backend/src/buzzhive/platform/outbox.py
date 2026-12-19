@@ -1,23 +1,30 @@
-"""事务性发件箱（Transactional Outbox）与幂等消费。
-
-写入侧：用例提交时，领域事件与业务数据在同一个事务里写入 `outbox_events`，
-        所以「数据写了但事件丢了」不可能发生。
-投递侧：中继取出未投递的事件，逐个调用订阅方，全部成功后标记为已投递。
-        中继可能重复投递（至少一次），订阅方用 `processed_events` 去重，
-        两者合起来得到「恰好一次」的效果。
-"""
+"""PostgreSQL 发件箱。处理本地事件、幂等登记和投递确认共用一个事务。"""
 
 import asyncio
 import contextlib
 import logging
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
-from typing import Any, cast
+from typing import Any
+from uuid import UUID
 
-from sqlalchemy import Column, DateTime, Index, Integer, Table, Text, Uuid, func, select, update
+from sqlalchemy import (
+    Column,
+    DateTime,
+    Index,
+    Integer,
+    Table,
+    Text,
+    Uuid,
+    func,
+    insert,
+    select,
+    update,
+)
 from sqlalchemy.dialects.postgresql import JSONB
-from sqlalchemy.ext.asyncio import AsyncEngine
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.ext.asyncio import AsyncConnection, AsyncEngine
 
 from buzzhive.platform.db import metadata
 from buzzhive.shared.clock import Clock
@@ -53,43 +60,43 @@ processed_events = Table(
 )
 
 
-type EventHandler = Callable[[Any], Awaitable[None]]
+async def enqueue(conn: AsyncConnection, events: Sequence[DomainEvent]) -> None:
+    if not events:
+        return
+    await conn.execute(
+        insert(outbox_events),
+        [
+            {
+                "id": event.event_id,
+                "event_type": event.event_type,
+                "payload": event.model_dump(mode="json"),
+                "occurred_at": event.occurred_at,
+                "next_attempt_at": event.occurred_at,
+            }
+            for event in events
+        ],
+    )
 
 
 @dataclass(frozen=True, slots=True)
 class Subscription:
     consumer: str
-    handler: EventHandler
+    handler: Callable[[AsyncConnection, dict[str, Any]], Awaitable[DomainEvent | None]]
 
-
-class EventBus:
-    """事件类型与订阅方的登记表。组合根在启动时完成全部订阅。"""
-
-    def __init__(self) -> None:
-        self._types: dict[str, type[DomainEvent]] = {}
-        self._subscriptions: dict[str, list[Subscription]] = {}
-
-    def register(self, event_cls: type[DomainEvent]) -> None:
-        """登记一个事件类型，使中继能够反序列化它（即使暂时没有订阅方）。"""
-        self._types[event_cls.event_type] = event_cls
-
-    def subscribe[E: DomainEvent](
-        self,
-        event_cls: type[E],
-        consumer: str,
-        handler: Callable[[E], Awaitable[None]],
-    ) -> None:
-        self.register(event_cls)
-        self._subscriptions.setdefault(event_cls.event_type, []).append(
-            Subscription(consumer=consumer, handler=cast(EventHandler, handler))
-        )
-
-    def decode(self, event_type: str, payload: dict[str, Any]) -> DomainEvent | None:
-        event_cls = self._types.get(event_type)
-        return None if event_cls is None else event_cls.model_validate(payload)
-
-    def subscriptions(self, event_type: str) -> list[Subscription]:
-        return self._subscriptions.get(event_type, [])
+    async def deliver(self, conn: AsyncConnection, event_id: UUID, payload: dict[str, Any]) -> None:
+        """在同一个保存点中完成去重登记、本地写入和后续事件登记。"""
+        async with conn.begin_nested():
+            claimed = await conn.execute(
+                pg_insert(processed_events)
+                .values(consumer=self.consumer, event_id=event_id)
+                .on_conflict_do_nothing()
+                .returning(processed_events.c.event_id)
+            )
+            if claimed.first() is None:
+                return
+            follow_up = await self.handler(conn, payload)
+            if follow_up is not None:
+                await enqueue(conn, [follow_up])
 
 
 class OutboxRelay:
@@ -99,12 +106,12 @@ class OutboxRelay:
         self,
         *,
         engine: AsyncEngine,
-        bus: EventBus,
+        routes: Mapping[str, Subscription | None],
         clock: Clock,
         max_backoff: timedelta = timedelta(minutes=10),
     ) -> None:
         self._engine = engine
-        self._bus = bus
+        self._routes = dict(routes)
         self._clock = clock
         self._max_backoff = max_backoff
         self._wakeup = asyncio.Event()
@@ -133,9 +140,9 @@ class OutboxRelay:
         """投递一条事件。返回 None 表示没有待投递的事件；True/False 表示投递成功/失败。
 
         整个过程持有该事件行的行锁（SKIP LOCKED），因此多个中继并发时不会重复处理；
-        订阅方在各自独立的事务里执行。
+        订阅方只做本地数据库写入，失败时退回保存点，让重试记录可以正常提交。
         """
-        async with self._engine.connect() as conn, conn.begin():
+        async with self._engine.begin() as conn:
             now = self._clock.now()
             row = (
                 await conn.execute(
@@ -159,10 +166,10 @@ class OutboxRelay:
 
             error: str | None = None
             try:
-                event = self._bus.decode(row.event_type, row.payload)
-                if event is not None:
-                    for subscription in self._bus.subscriptions(row.event_type):
-                        await subscription.handler(event)
+                # 显式登记为 None 的通知只留作记录。未知类型要重试，避免混合版本升级时丢事件。
+                route = self._routes[row.event_type]
+                if route is not None:
+                    await route.deliver(conn, row.id, row.payload)
             except Exception as exc:
                 log.exception("事件投递失败 type=%s id=%s", row.event_type, row.id)
                 error = f"{type(exc).__name__}: {exc}"[:500]

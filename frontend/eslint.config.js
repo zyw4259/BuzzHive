@@ -21,6 +21,17 @@ export default tseslint.config(
     },
   },
   {
+    files: ["src/{api,lib,ui}/**/*.{ts,tsx}"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        patterns: [{
+          group: ["@/features/**", "@/pages/**", "@/router", "**/features/**", "**/pages/**", "**/router"],
+          message: "公共请求、规则和 UI 不应依赖具体页面，所需数据通过参数传入。",
+        }],
+      }],
+    },
+  },
+  {
     files: ["*.config.{js,ts}"],
     languageOptions: { globals: globals.node },
     ...tseslint.configs.disableTypeChecked,

@@ -18,7 +18,7 @@ from uuid import UUID, uuid4
 import httpx
 import pytest
 
-from buzzhive.content.adapters.persistence.repositories import SqlWindowQuery
+from buzzhive.content.adapters.persistence.windows import SqlWindowQuery
 from buzzhive.content.application.window_stories import ListWindowStories
 from buzzhive.editorial.adapters.persistence.repositories import SqlEditorialUnitOfWork
 from buzzhive.editorial.application.prompts import PROMPT_VERSION
@@ -91,19 +91,19 @@ async def ingest(app: TestApp, slugs: tuple[str, ...] = FEW) -> None:
 async def request(
     app: TestApp, scope: str = "all", kind: EditionKind = DAILY, period: str = TODAY
 ) -> Edition:
-    return await app.container.request_edition.execute(
+    return await app.container.editorial.request.execute(
         scope_key=scope, kind=kind, period_key=period
     )
 
 
 async def claim(app: TestApp) -> Edition:
-    claimed = await app.container.claim_edition.execute()
+    claimed = await app.container.editorial.claim.execute()
     assert claimed is not None, "队列里没有可以领取的刊期"
     return claimed
 
 
 async def stored(app: TestApp, edition_id: UUID) -> Edition:
-    edition = await app.container.editions.get(edition_id)
+    edition = await app.container.editorial.editions.get(edition_id)
     assert edition is not None
     return edition
 
@@ -115,7 +115,7 @@ async def generate(
     requested = await request(app, scope, kind, period)
     claimed = await claim(app)
     assert claimed.id == requested.id
-    await app.container.run_edition.execute(claimed)
+    await app.container.editorial.run.execute(claimed)
     return await stored(app, requested.id)
 
 
@@ -143,7 +143,7 @@ async def test_window_scan_covers_the_day_containing_t0_and_respects_scope(app: 
     assert len(scan.feeds) == 16  # 范围内全部主榜 Feed，不含板块分榜
     assert scan.snapshots == 2  # 两个榜单各一份快照；快讯没有快照
     for slug in ("weibo-hot", "hackernews-top"):
-        board = await app.container.boards.board(slug, limit=100)
+        board = await app.container.content.boards.board(slug, limit=100)
         assert board is not None
         expected = {(entry.item_id, entry.rank) for entry in board.entries}
         assert {(e.item_id, e.best_rank) for e in scan.entries if e.feed.slug == slug} == expected
@@ -308,9 +308,9 @@ async def test_an_edition_is_requested_claimed_written_and_published(app: TestAp
         EditionStatus.RUNNING,
         1,
     )
-    await app.container.run_edition.execute(claimed)
+    await app.container.editorial.run.execute(claimed)
 
-    edition = await app.container.editions.find("all", DAILY, TODAY)
+    edition = await app.container.editorial.editions.find("all", DAILY, TODAY)
     assert edition is not None
     assert edition.id == requested.id
     assert edition.status is EditionStatus.PUBLISHED
@@ -379,7 +379,7 @@ async def test_an_edition_is_requested_claimed_written_and_published(app: TestAp
     )
 
     # 进度：各步的读数都写在这一行上
-    progress = await app.container.editions.progress(edition.id)
+    progress = await app.container.editorial.editions.progress(edition.id)
     assert progress is not None
     assert progress.status == "published"
     assert progress.seq > 0
@@ -410,7 +410,7 @@ async def test_without_a_model_the_edition_is_written_by_the_template(app: TestA
     refs = {m.ref for m in edition.materials}
     cited = [draft.lead, *draft.highlights, *(p for s in draft.sections for p in s.paragraphs)]
     assert all(citations(text) and set(citations(text)) <= refs for text in cited)
-    progress = await app.container.editions.progress(edition.id)
+    progress = await app.container.editorial.editions.progress(edition.id)
     assert progress is not None
     assert progress.progress["steps"]["write"]["writer"] == "template"
 
@@ -418,7 +418,7 @@ async def test_without_a_model_the_edition_is_written_by_the_template(app: TestA
 async def test_github_uses_the_matching_board_even_for_an_unfinished_week(app: TestApp) -> None:
     set_clock(app, local(2026, 12, 7, 10))  # 周一，周报实际取材时长也不到一天
     await ingest(app, ("github-trending-weekly",))
-    shelf = await app.container.browse_shelf.execute("source:github")
+    shelf = await app.container.editorial.browse.execute("source:github")
     assert shelf.daily[-1].entries == 0 < shelf.weekly[-1].entries
     with pytest.raises(RequestRefused):
         await request(app, "source:github", DAILY, "2026-12-07")
@@ -476,7 +476,7 @@ async def test_concurrent_claims_never_take_the_same_edition(app: TestApp) -> No
     for scope in ("all", "category:general", "category:tech"):
         await request(app, scope)
 
-    claimed = await asyncio.gather(*(app.container.claim_edition.execute() for _ in range(4)))
+    claimed = await asyncio.gather(*(app.container.editorial.claim.execute() for _ in range(4)))
 
     ids = [edition.id for edition in claimed if edition is not None]
     assert len(ids) == len(set(ids)) == 3
@@ -508,13 +508,13 @@ async def test_requests_are_idempotent_while_queued_and_create_revisions_later(
     app.model.script(answer(headline="第一版"))
     claimed = await claim(app)
     assert (await request(app)).id == first.id  # 生成中也一样
-    await app.container.run_edition.execute(claimed)
+    await app.container.editorial.run.execute(claimed)
 
     second = await request(app)  # 发表之后再请求：新的一版，旧版保留
     assert (second.revision, second.status) == (2, EditionStatus.QUEUED)
     assert second.id != first.id
 
-    editions = app.container.editions
+    editions = app.container.editorial.editions
     newest = await editions.find("all", DAILY, TODAY)
     assert newest is not None
     assert newest.id == second.id  # 不给修订号时取最新的一版，排队中的也算
@@ -566,11 +566,43 @@ async def test_requests_are_refused_with_a_reason(
     assert await app.scalar("SELECT count(*) FROM editions") == 0
 
 
+async def test_concurrent_scopes_share_the_same_daily_budget(app: TestApp) -> None:
+    await ingest(app)
+    limited = RequestEdition(
+        uow_factory=lambda: SqlEditorialUnitOfWork(app.engine),
+        stories=app.container.editorial.stories,
+        clock=app.clock,
+        tz=TZ,
+        daily_limit=1,
+    )
+
+    async def submit(scope: str) -> str:
+        try:
+            await limited.execute(scope_key=scope, kind=DAILY, period_key=TODAY)
+        except RequestRefused as exc:
+            return exc.reason
+        return "accepted"
+
+    outcomes = await asyncio.gather(
+        *(
+            submit(scope)
+            for scope in (
+                "all",
+                "category:general",
+                "category:tech",
+                "source:weibo",
+            )
+        )
+    )
+    assert sorted(outcomes) == ["accepted", "limit", "limit", "limit"]
+    assert await app.scalar("SELECT count(*) FROM editions") == 1
+
+
 async def test_the_daily_limit_caps_requests(app: TestApp) -> None:
     await ingest(app)
     limited = RequestEdition(
         uow_factory=lambda: SqlEditorialUnitOfWork(app.engine),
-        stories=app.container.stories,
+        stories=app.container.editorial.stories,
         clock=app.clock,
         tz=TZ,
         daily_limit=1,
@@ -600,20 +632,20 @@ async def test_an_expired_lease_lets_another_runner_take_over_and_fences_the_sta
     requested = await request(app)
     stale = await claim(app)
     assert stale.attempts == 1
-    assert await app.container.claim_edition.execute() is None  # 租期之内别人领不走
+    assert await app.container.editorial.claim.execute() is None  # 租期之内别人领不走
 
     app.clock.advance(LEASE + timedelta(seconds=1))  # 第一个执行器多半已经崩溃
     fresh = await claim(app)
     assert (fresh.id, fresh.attempts) == (requested.id, 2)
 
     # 迟到的那一次终于动了：第一次写进度就发现这一版已经不归它，随即停手，连模型都不调
-    await app.container.run_edition.execute(stale)
+    await app.container.editorial.run.execute(stale)
     row = await stored(app, requested.id)
     assert (row.status, row.attempts, row.draft) == (EditionStatus.RUNNING, 2, None)
     assert app.model.calls == []
 
     app.model.script(answer(headline="接手的那一版"))
-    await app.container.run_edition.execute(fresh)
+    await app.container.editorial.run.execute(fresh)
     row = await stored(app, requested.id)
     assert row.status is EditionStatus.PUBLISHED
     assert row.draft is not None
@@ -638,7 +670,7 @@ async def test_a_runner_overtaken_while_the_model_writes_stops_without_publishin
 
     app.model.meanwhile = takeover
     app.model.script(answer(headline="写得太慢的那一版"))
-    await app.container.run_edition.execute(slow)
+    await app.container.editorial.run.execute(slow)
 
     # 校对之后那次写进度发现已被接手：这一次的稿子不要了，那一行原样留给接手的执行器
     row = await stored(app, requested.id)
@@ -666,9 +698,9 @@ async def test_publishing_is_fenced_even_when_progress_writes_never_noticed(
     app.clock.advance(LEASE + timedelta(seconds=1))
     await claim(app)
 
-    monkeypatch.setattr(app.container.run_edition, "_progress", BlindBoard())
+    monkeypatch.setattr(app.container.editorial.run, "_progress", BlindBoard())
     app.model.script(answer(headline="迟到的那一版"))
-    await app.container.run_edition.execute(stale)
+    await app.container.editorial.run.execute(stale)
 
     assert len(app.model.calls) == 1  # 这一次它确实写完了，也排了版
     assert len(app.renderer.documents) == 1
@@ -692,10 +724,10 @@ async def test_a_stale_runner_neither_writes_progress_nor_extends_the_lease(
     await claim(app)  # 第二个执行器接手，租期到 taken_over_at + LEASE
     app.clock.advance(timedelta(minutes=2))
 
-    await app.container.run_edition.execute(stale)
+    await app.container.editorial.run.execute(stale)
 
     assert app.model.calls == []
-    progress = await app.container.editions.progress(requested.id)
+    progress = await app.container.editorial.editions.progress(requested.id)
     assert progress is not None
     assert progress.seq == 0
     assert (await stored(app, requested.id)).lease_until == taken_over_at + LEASE
@@ -709,7 +741,7 @@ async def test_an_edition_abandoned_too_often_is_failed(app: TestApp) -> None:
         assert claimed.attempts == attempt
         app.clock.advance(LEASE + timedelta(seconds=1))  # 每次领取之后执行器都崩溃了
 
-    assert await app.container.claim_edition.execute() is None
+    assert await app.container.editorial.claim.execute() is None
 
     edition = await stored(app, requested.id)
     assert (edition.status, edition.attempts) == (EditionStatus.FAILED, MAX_ATTEMPTS)
@@ -728,7 +760,7 @@ async def test_an_unexpected_error_requeues_the_edition_until_attempts_run_out(
         app.model.script(RuntimeError("撰稿时的意外"))
         claimed = await claim(app)
         assert claimed.attempts == attempt
-        await app.container.run_edition.execute(claimed)  # 意外不会冒出用例之外
+        await app.container.editorial.run.execute(claimed)  # 意外不会冒出用例之外
         edition = await stored(app, requested.id)
         assert edition.error is not None
         assert "RuntimeError: 撰稿时的意外" in edition.error
@@ -736,7 +768,7 @@ async def test_an_unexpected_error_requeues_the_edition_until_attempts_run_out(
             assert (edition.status, edition.lease_until) == (EditionStatus.QUEUED, None)
 
     assert edition.status is EditionStatus.FAILED
-    assert await app.container.claim_edition.execute() is None
+    assert await app.container.editorial.claim.execute() is None
     published = await app.scalar(
         "SELECT count(*) FROM outbox_events WHERE event_type = 'editorial.edition_published'"
     )
@@ -757,14 +789,14 @@ async def test_a_period_without_material_at_run_time_fails_without_retry(app: Te
     # 取材时翻快照，12 日没有任何一个条目被观察到在榜，写不出东西
     requested = await request(app, scope="source:v2ex", period="2026-12-12")
     claimed = await claim(app)
-    await app.container.run_edition.execute(claimed)
+    await app.container.editorial.run.execute(claimed)
 
     edition = await stored(app, requested.id)
     assert (edition.status, edition.attempts) == (EditionStatus.FAILED, 1)
     assert edition.error is not None
     assert "没有采集到任何内容" in edition.error
     assert app.model.calls == []
-    assert await app.container.claim_edition.execute() is None
+    assert await app.container.editorial.claim.execute() is None
 
 
 async def test_a_flash_counts_only_for_the_day_it_first_appeared(app: TestApp) -> None:
@@ -820,7 +852,7 @@ async def test_the_published_edition_carries_a_typeset_report(app: TestApp) -> N
 
     # 概况记在这一版上；PDF 和预览图另存，和发表在同一个事务里
     assert edition.report is not None
-    report = await app.container.editions.report(edition.id)
+    report = await app.container.editorial.editions.report(edition.id)
     assert report is not None
     assert report.pdf == f"%PDF-stub 全网日报 {TODAY} v1".encode()
     assert (report.scope_label, report.kind, report.period_key, report.revision) == (
@@ -834,11 +866,11 @@ async def test_the_published_edition_carries_a_typeset_report(app: TestApp) -> N
         len(report.pdf),
         "stub",
     )
-    assert await app.container.editions.cover(edition.id) == b"\x89PNG stub"
+    assert await app.container.editorial.editions.cover(edition.id) == b"\x89PNG stub"
     assert await app.scalar("SELECT count(*) FROM edition_reports") == 1
 
     # 进度里多了「排版」这一步的读数
-    progress = await app.container.editions.progress(edition.id)
+    progress = await app.container.editorial.editions.progress(edition.id)
     assert progress is not None
     assert progress.progress["steps"]["typeset"] == {
         "pages": edition.report.pages,
@@ -846,7 +878,7 @@ async def test_the_published_edition_carries_a_typeset_report(app: TestApp) -> N
     }
 
     # 列表里也带着概况，页面据此显示「几页」
-    [brief] = await app.container.editions.recent(5)
+    [brief] = await app.container.editorial.editions.recent(5)
     assert brief.report == edition.report
 
 
@@ -880,8 +912,8 @@ async def test_a_typesetting_failure_fails_the_edition_without_calling_the_model
     assert edition.error == "排版失败：版面里有一处写错了"
     assert (edition.draft, edition.report) == (None, None)
     assert len(app.model.calls) == 1
-    assert await app.container.claim_edition.execute() is None
-    assert await app.container.editions.report(edition.id) is None
+    assert await app.container.editorial.claim.execute() is None
+    assert await app.container.editorial.editions.report(edition.id) is None
     assert await app.scalar("SELECT count(*) FROM edition_reports") == 0
     published = await app.scalar(
         "SELECT count(*) FROM outbox_events WHERE event_type = 'editorial.edition_published'"
@@ -905,7 +937,7 @@ async def test_an_unexpected_typesetting_error_is_retried_like_any_other(app: Te
 
 async def test_shelf_shows_which_days_have_data_and_editions(app: TestApp) -> None:
     await ingest(app)
-    browse = app.container.browse_shelf
+    browse = app.container.editorial.browse
 
     shelf = await browse.execute("all")
 
@@ -980,7 +1012,7 @@ async def test_http_api_for_editions(app: TestApp) -> None:
 
         # 传入容器时接口进程不启动执行器：这里自己领取并生成
         app.model.script(answer(headline="接口里的解读"))
-        await app.container.run_edition.execute(await claim(app))
+        await app.container.editorial.run.execute(await claim(app))
 
         found = await client.get(f"/api/v1/editions/daily/{TODAY}", params={"scope": "all"})
         assert found.status_code == 200
@@ -1073,9 +1105,9 @@ async def test_http_api_for_editions(app: TestApp) -> None:
         assert shelf["daily"][-1]["edition"]["report"] == report
 
         # 超过生成次数的上限：429
-        app.container.request_edition = RequestEdition(
+        app.container.editorial.request = RequestEdition(
             uow_factory=lambda: SqlEditorialUnitOfWork(app.engine),
-            stories=app.container.stories,
+            stories=app.container.editorial.stories,
             clock=app.clock,
             tz=TZ,
             daily_limit=1,
@@ -1090,7 +1122,7 @@ async def test_sse_streams_progress_until_the_edition_is_published(app: TestApp)
 
     async def run_in_background() -> None:
         await asyncio.sleep(0.2)  # 让页面先连上，看到「排队中」
-        await app.container.run_edition.execute(await claim(app))
+        await app.container.editorial.run.execute(await claim(app))
 
     transport = httpx.ASGITransport(app=create_app(app.container))
     async with (

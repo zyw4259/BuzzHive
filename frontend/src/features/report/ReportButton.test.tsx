@@ -438,7 +438,7 @@ describe("解读按钮", () => {
 
     // 这个测试环境里没有 SSE，进度靠定时去取
     await act(() => vi.advanceTimersByTimeAsync(3100));
-    expect(mocked.edition).toHaveBeenCalledWith("e2");
+    expect(mocked.edition).toHaveBeenCalledWith("e2", expect.any(AbortSignal));
     expect(await panel().findByText("入选 40 件")).toBeInTheDocument();
     expect(panel().getByText("正在写的标题")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "撰写中" })).toBeInTheDocument();
@@ -638,6 +638,19 @@ describe("解读按钮", () => {
     expect(await panel().findByText("正在生成全网日报")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "排版中" })).toBeInTheDocument();
     expect(mocked.requestEdition).not.toHaveBeenCalled(); // 接着盯，不是再生成一次
+  });
+
+  it("重连时报告已经完成，直接展示结果，不重复提交", async () => {
+    const user = userEvent.setup();
+    mocked.shelf.mockResolvedValue(
+      shelf(day("2026-12-12", 1278, brief({ id: "e2", status: "running", report: null }))),
+    );
+    mocked.edition.mockRejectedValueOnce(new ApiError(0, "offline")).mockResolvedValue(PUBLISHED);
+    mount(<ReportButton scope={{}} moment={null} />);
+    await user.click(screen.getByRole("button", { name: "解读" }));
+    await user.click(await panel().findByRole("button", { name: "重新连接" }));
+    expect(await panel().findByText("刚写好的那一版")).toBeInTheDocument();
+    expect(mocked.requestEdition).not.toHaveBeenCalled();
   });
 
   it("最近的报告列在下面，点开是 PDF", async () => {

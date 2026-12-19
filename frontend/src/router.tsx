@@ -3,6 +3,7 @@ import {
   createRootRouteWithContext,
   createRoute,
   createRouter,
+  lazyRouteComponent,
 } from "@tanstack/react-router";
 
 import {
@@ -13,7 +14,6 @@ import {
   wallQuery,
 } from "@/api/queries";
 import { BoardsLayout } from "@/features/boards/BoardsLayout";
-import { FeedBoard } from "@/features/boards/FeedBoard";
 import { MergedBoard } from "@/features/boards/MergedBoard";
 import { AppShell } from "@/features/shell/AppShell";
 import { CATEGORIES, type Category } from "@/lib/board";
@@ -24,7 +24,6 @@ import {
   type RangeKey,
 } from "@/lib/time";
 import { NotFoundPage } from "@/pages/NotFoundPage";
-import { SourcesPage } from "@/pages/SourcesPage";
 
 /*
  * 网址里的状态：
@@ -116,7 +115,7 @@ const feedRoute = createRoute({
       ),
     );
   },
-  component: FeedBoard,
+  component: lazyRouteComponent(() => import("@/features/boards/FeedBoard"), "FeedBoard"),
 });
 
 const sourcesRoute = createRoute({
@@ -125,7 +124,7 @@ const sourcesRoute = createRoute({
   loader: ({ context }) => {
     warm(context.queryClient.query(feedsQuery()));
   },
-  component: SourcesPage,
+  component: lazyRouteComponent(() => import("@/pages/SourcesPage"), "SourcesPage"),
 });
 
 const routeTree = rootRoute.addChildren([

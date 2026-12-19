@@ -13,6 +13,7 @@ import unicodedata
 from collections import Counter, defaultdict
 from collections.abc import Hashable, Iterable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Self
 
 # ---------------------------------------------------------------- 比对规则的参数
@@ -56,6 +57,8 @@ def ngrams(text: str, n: int) -> list[str]:
     return [text[i : i + n] for i in range(len(text) - n + 1)]
 
 
+# 标题是指纹的完整输入。不同读者、领域和窗口可共用计算，标题更新即使用新键。
+@lru_cache(maxsize=8192)
 def simhash(text: str) -> int:
     """64 位 SimHash，特征取字符三元组。措辞几乎相同的两段文字，结果只差几位。"""
     weights = [0] * 64
